@@ -56,6 +56,9 @@ Freeze frames and a zoom punch on big busts, color flashes, light bursts with ra
 - **Wood** (twigs, acorns, pinecones, bark, roots): big bugs, or beetles at any size.
 - **Rock** (pebbles, boulders): huge bugs or big beetles, or a bust.
 
+## Art
+Bugs are drawn in code as glossy cartoon characters (side view, with live faces that blink, chomp and react). To use painted art instead, see `sprites/README.md`.
+
 ## Settings & audio
 Sound, Music and Effects (Full/Lite) toggles on the main menu and pause screen. Lite tones down shake, flashes, zoom and freeze frames. Background music is generated live and changes key per world; hi-hats join in during combos.
 

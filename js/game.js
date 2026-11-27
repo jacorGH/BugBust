@@ -1109,6 +1109,7 @@ window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 300));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
 buildBugSprites();
+loadCustomSprites();
 resize();
 goMenu();
 let last = performance.now();

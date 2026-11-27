@@ -3,32 +3,38 @@
 // same species merge, bigger bugs (and spiders) eat other species.
 
 const SPECIES = [
-  { id: 'grub', name: 'Glowgrub', c: '#ffb43a', body: '#f1dcb4', ripe: 1.0, max: 90, speed: 1.0, bite: 0.95, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.45,
+  { id: 'grub', name: 'Glowgrub', c: '#ffb43a', skin: '#ff8a2a', head: '#ff6a24', ripe: 1.0, max: 90, speed: 1.0, bite: 0.95, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.5,
     blurb: 'Steady digger. Chews wood once it gets big.' },
-  { id: 'ant', name: 'Ember Ant', c: '#ff4a3d', body: '#5a1a14', ripe: 0.65, max: 45, speed: 1.45, bite: 0.8, gain: 1.0, blast: 1.0, legs: 3, legLen: 1.15,
+  { id: 'ant', name: 'Ember Ant', c: '#ff4a3d', skin: '#d8382a', head: '#c42a20', ripe: 0.65, max: 45, speed: 1.45, bite: 0.8, gain: 1.0, blast: 1.0, legs: 3, legLen: 1.0,
     blurb: 'Fast and tiny. Glows quickly, small pop.' },
-  { id: 'beetle', name: 'Rhino Beetle', c: '#2fd3ff', body: '#173a5c', ripe: 1.3, max: 100, speed: 0.7, bite: 1.0, gain: 1.0, blast: 1.15, legs: 3, legLen: 0.9, chewer: true,
+  { id: 'beetle', name: 'Rhino Beetle', c: '#2fd3ff', skin: '#3a6cf0', head: '#2c55d8', ripe: 1.3, max: 100, speed: 0.7, bite: 1.0, gain: 1.0, blast: 1.15, legs: 3, legLen: 0.75, chewer: true,
     blurb: 'Slow tank. Chews wood, and rock when big.' },
-  { id: 'firefly', name: 'Firefly', c: '#c6ff3a', body: '#3a2a1a', ripe: 0.8, max: 65, speed: 1.15, bite: 0.85, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.6, flies: true,
+  { id: 'firefly', name: 'Firefly', c: '#c6ff3a', skin: '#3fae3a', head: '#ff8a3a', ripe: 0.8, max: 65, speed: 1.15, bite: 0.85, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.6, flies: true,
     blurb: 'Flies over gaps. Never falls.' },
-  { id: 'spider', name: 'Glow Spider', c: '#d05cff', body: '#2a1638', ripe: 1.0, max: 95, speed: 1.15, bite: 0.6, gain: 0.6, blast: 1.05, legs: 4, legLen: 1.6, hunter: true,
+  { id: 'spider', name: 'Glow Spider', c: '#d05cff', skin: '#7a3ad8', head: '#6a2cc8', ripe: 1.0, max: 95, speed: 1.15, bite: 0.6, gain: 0.6, blast: 1.05, legs: 4, legLen: 1.5, hunter: true,
     blurb: 'Hunter! Pounces on other bugs its size.' },
-  { id: 'bombard', name: 'Bombardier', c: '#ff7a1a', body: '#1d2a1a', ripe: 1.1, max: 95, speed: 0.85, bite: 0.95, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.9, chewer: true,
+  { id: 'bombard', name: 'Bombardier', c: '#ff7a1a', skin: '#2f9a52', head: '#ff6a1a', ripe: 1.1, max: 95, speed: 0.85, bite: 0.95, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.8, chewer: true,
     blurb: 'Sprays a long blast out of its rear. Aim it!' },
-  { id: 'queen', name: 'Queen Ant', c: '#ff8fc8', body: '#4a1430', ripe: 1.4, max: 115, speed: 0.6, bite: 1.0, gain: 1.0, blast: 1.05, legs: 3, legLen: 1.1,
+  { id: 'queen', name: 'Queen Ant', c: '#ff8fc8', skin: '#ff5fa8', head: '#f24896', ripe: 1.4, max: 115, speed: 0.6, bite: 1.0, gain: 1.0, blast: 1.05, legs: 3, legLen: 1.0,
     blurb: 'Slow and huge. Bursts into three new ants.' },
-  { id: 'moth', name: 'Dust Moth', c: '#9fb4ff', body: '#4a4466', ripe: 0.9, max: 70, speed: 1.05, bite: 0.85, gain: 1.0, blast: 0.85, legs: 3, legLen: 0.6, flies: true, bigWings: true,
+  { id: 'moth', name: 'Dust Moth', c: '#9fb4ff', skin: '#a9a2ee', head: '#958ce6', ripe: 0.9, max: 70, speed: 1.05, bite: 0.85, gain: 1.0, blast: 0.85, legs: 3, legLen: 0.55, flies: true, bigWings: true,
     blurb: 'Its dust makes nearby bugs glow instantly.' }
 ];
+// where each species' face sits on its head (in units of u, side view facing +x)
+const FACE = {
+  grub: { hx: 0.78, hy: -0.06, hr: 0.58 }, ant: { hx: 0.82, hy: -0.12, hr: 0.5 }, beetle: { hx: 0.74, hy: 0.02, hr: 0.46 },
+  firefly: { hx: 0.66, hy: 0.02, hr: 0.44 }, spider: { hx: 0.42, hy: -0.04, hr: 0.5, spider: true }, bombard: { hx: 0.74, hy: 0.0, hr: 0.46 },
+  queen: { hx: 0.9, hy: -0.14, hr: 0.56 }, moth: { hx: 0.66, hy: 0.0, hr: 0.44 }
+};
 
 const GRAV = 900;
 const EAT_GAIN = 0.12;   // mass gained per soft cell eaten
 const START_MASS = 5;
 const ABD_LEVELS = 6;    // pre-rendered rear brightness steps
 
-// ---------- sprites ----------
-const SPR_U = 40, SPR_W = 140, SPR_H = 120, SPR_OX = 50, SPR_OY = 60; // front (head+thorax), origin = thorax
-const ABD_A = 48, ABD_S = 128;                                        // rear bulb sprite
+// ---------- sprites (cartoon side view, facing +x) ----------
+const SPR_U = 48, SPR_W = 156, SPR_H = 132, SPR_OX = 52, SPR_OY = 78; // front (head+thorax), origin = thorax
+const ABD_A = 56, ABD_S = 150;                                        // rear bulb sprite
 const FRONT = [], ABD = [], GLOW = [];
 
 function buildBugSprites() {
@@ -46,136 +52,178 @@ function buildBugSprites() {
   });
 }
 
-function eyes(c, x, y, r, gap) {
-  for (const s of [-1, 1]) {
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(x, s * gap, r, 0, TAU); c.fill();
-    c.fillStyle = '#111'; c.beginPath(); c.arc(x + r * 0.35, s * gap, r * 0.55, 0, TAU); c.fill();
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(x + r * 0.15, s * gap - r * 0.35, r * 0.22, 0, TAU); c.fill();
-  }
+// Optional painted sprites: list files in sprites/sprites.json, e.g. ["grub-front.png","grub-rear.png"].
+// Any part listed there replaces the drawn version for that bug (see README for the format).
+const CUSTOM = {};
+function loadCustomSprites() {
+  fetch('sprites/sprites.json').then(r => r.ok ? r.json() : []).then(list => {
+    for (const file of list) {
+      const m = /^([a-z]+)-(front|rear)\.png$/.exec(file); if (!m) continue;
+      const si = SPECIES.findIndex(sp => sp.id === m[1]); if (si < 0) continue;
+      const img = new Image();
+      img.onload = () => { (CUSTOM[si] = CUSTOM[si] || {})[m[2]] = img; };
+      img.src = 'sprites/' + file;
+    }
+  }).catch(() => { /* no custom sprites: use the drawn ones */ });
 }
-function shell(c, x, y, rx, ry, col, light = 0.35) {
-  const g = c.createRadialGradient(x - rx * 0.3, y - ry * 0.4, 1, x, y, Math.max(rx, ry));
-  g.addColorStop(0, shade(col, light)); g.addColorStop(1, shade(col, -0.45));
-  c.fillStyle = g; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill();
-  c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 2; c.stroke();
+
+// glossy cartoon blob: gradient fill, rim light from the glowing rear, thick outline, specular
+function toon(c, x, y, rx, ry, col, glow, rot = 0, opts = {}) {
+  const u = SPR_U, ow = opts.ow || u * 0.085;
+  c.save(); c.translate(x, y); c.rotate(rot);
+  const path = () => { c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, TAU); };
+  // outline first (fat), then fill: gives a clean ink line
+  path(); c.lineWidth = ow * 2; c.strokeStyle = shade(col, -0.72); c.stroke();
+  const g = c.createRadialGradient(-rx * 0.35, -ry * 0.45, Math.min(rx, ry) * 0.1, 0, 0, Math.max(rx, ry) * 1.05);
+  g.addColorStop(0, shade(col, 0.42)); g.addColorStop(0.45, col); g.addColorStop(1, shade(col, -0.42));
+  path(); c.fillStyle = g; c.fill();
+  // warm rim light on the lower back side (lit by the rear)
+  if (glow) {
+    c.save(); path(); c.clip();
+    c.strokeStyle = rgba(glow, 0.75); c.lineWidth = Math.min(rx, ry) * 0.32;
+    c.beginPath(); c.ellipse(rx * 0.12, ry * 0.12, rx, ry, 0, Math.PI * 0.55, Math.PI * 1.05); c.stroke();
+    c.restore();
+  }
+  // specular: soft band + sharp glint
+  c.fillStyle = 'rgba(255,255,255,0.38)';
+  c.beginPath(); c.ellipse(-rx * 0.15, -ry * 0.52, rx * 0.55, ry * 0.2, -0.15, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.9)';
+  c.beginPath(); c.ellipse(-rx * 0.42, -ry * 0.5, rx * 0.12, ry * 0.08, -0.5, 0, TAU); c.fill();
+  c.restore();
+}
+function inkStroke(c, w, col, draw) {
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = shade(col, -0.72); c.lineWidth = w + SPR_U * 0.12; c.beginPath(); draw(); c.stroke();
+  c.strokeStyle = col; c.lineWidth = w; c.beginPath(); draw(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = Math.max(1, w * 0.3); c.save(); c.translate(-w * 0.15, -w * 0.2); c.beginPath(); draw(); c.stroke(); c.restore();
+}
+function antennae(c, sp, x, y, len, curl, col) {
+  const u = SPR_U;
+  for (const off of [-0.12, 0.12]) {
+    const bx = x + off * u, by = y;
+    const tx = bx - len * 0.25 + off * u * 1.2, ty = by - len;
+    inkStroke(c, u * 0.08, col, () => { c.moveTo(bx, by); c.quadraticCurveTo(bx + len * curl, by - len * 0.75, tx, ty); });
+    c.fillStyle = shade(col, -0.72); c.beginPath(); c.arc(tx, ty, u * 0.12, 0, TAU); c.fill();
+    const g = c.createRadialGradient(tx - 2, ty - 2, 1, tx, ty, u * 0.1);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, sp.c); g.addColorStop(1, shade(sp.c, -0.3));
+    c.fillStyle = g; c.beginPath(); c.arc(tx, ty, u * 0.09, 0, TAU); c.fill();
+  }
 }
 
 function drawFront(sp) {
   const cv = document.createElement('canvas'); cv.width = SPR_W; cv.height = SPR_H;
   const c = cv.getContext('2d'); c.translate(SPR_OX, SPR_OY);
-  const u = SPR_U, b = sp.body;
-  c.lineCap = 'round'; c.lineJoin = 'round';
+  const u = SPR_U, F = FACE[sp.id], hx = F.hx * u, hy = F.hy * u, hr = F.hr * u;
+  const dark = shade(sp.skin, -0.55);
   if (sp.id === 'grub') {
-    shell(c, 0, 0, u * 0.5, u * 0.5, b, 0.3);
-    c.strokeStyle = 'rgba(120,80,40,0.35)'; c.lineWidth = 2;
-    c.beginPath(); c.arc(-u * 0.55, 0, u * 0.5, -0.9, 0.9); c.stroke();
-    c.beginPath(); c.arc(-u * 0.2, 0, u * 0.5, -0.9, 0.9); c.stroke();
-    shell(c, u * 0.62, 0, u * 0.36, u * 0.36, '#9a5a2a', 0.3);
-    c.strokeStyle = '#2a1408'; c.lineWidth = 3;
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 0.9, s * u * 0.14); c.quadraticCurveTo(u * 1.08, s * u * 0.1, u * 1.04, 0); c.stroke(); }
-    eyes(c, u * 0.72, 0, u * 0.09, u * 0.16);
-  } else if (sp.id === 'ant') {
-    c.strokeStyle = '#1a0806'; c.lineWidth = 2.6;
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 1.0, s * u * 0.15); c.lineTo(u * 1.35, s * u * 0.2); c.lineTo(u * 1.7, s * u * 0.55); c.stroke(); }
-    shell(c, -u * 0.05, 0, u * 0.45, u * 0.26, b, 0.45);
-    shell(c, -u * 0.55, 0, u * 0.14, u * 0.14, b, 0.45);
-    shell(c, u * 0.8, 0, u * 0.4, u * 0.36, b, 0.45);
-    c.fillStyle = '#1a0806';
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 1.1, s * u * 0.2); c.quadraticCurveTo(u * 1.45, s * u * 0.18, u * 1.38, s * u * 0.02); c.lineTo(u * 1.15, s * u * 0.08); c.fill(); }
-    eyes(c, u * 0.9, 0, u * 0.08, u * 0.2);
-  } else if (sp.id === 'beetle') {
-    shell(c, 0, 0, u * 0.58, u * 0.62, b, 0.5);
-    c.strokeStyle = 'rgba(160,230,255,0.35)'; c.lineWidth = 1.5;
-    c.beginPath(); c.ellipse(0, 0, u * 0.4, u * 0.45, 0, -1.2, 1.2); c.stroke();
-    shell(c, u * 0.68, 0, u * 0.3, u * 0.3, '#0f2438', 0.4);
-    // horn
-    c.fillStyle = '#0c1a28';
-    c.beginPath(); c.moveTo(u * 0.8, -u * 0.12); c.quadraticCurveTo(u * 1.4, -u * 0.15, u * 1.55, -u * 0.02); c.quadraticCurveTo(u * 1.35, u * 0.02, u * 0.8, u * 0.12); c.fill();
-    c.beginPath(); c.moveTo(u * 1.25, -u * 0.06); c.lineTo(u * 1.4, -u * 0.3); c.lineTo(u * 1.34, -u * 0.04); c.fill();
-    c.fillStyle = 'rgba(160,230,255,0.4)'; c.beginPath(); c.ellipse(u * 1.15, -u * 0.08, u * 0.18, u * 0.03, 0, 0, TAU); c.fill();
-    eyes(c, u * 0.72, 0, u * 0.07, u * 0.2);
-  } else if (sp.id === 'firefly') {
-    c.strokeStyle = '#1a1208'; c.lineWidth = 2.4;
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 0.75, s * u * 0.1); c.quadraticCurveTo(u * 1.2, s * u * 0.2, u * 1.55, s * u * 0.6); c.stroke(); }
-    shell(c, 0, 0, u * 0.42, u * 0.5, '#e8823a', 0.35);
-    c.fillStyle = '#c42a2a'; c.beginPath(); c.arc(u * 0.05, -u * 0.18, u * 0.1, 0, TAU); c.arc(u * 0.05, u * 0.18, u * 0.1, 0, TAU); c.fill();
-    shell(c, u * 0.55, 0, u * 0.24, u * 0.24, b, 0.3);
-    eyes(c, u * 0.6, 0, u * 0.08, u * 0.14);
-  } else if (sp.id === 'bombard') {
-    shell(c, 0, 0, u * 0.55, u * 0.58, b, 0.5);
-    c.strokeStyle = 'rgba(255,160,90,0.35)'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(-u * 0.4, 0); c.lineTo(u * 0.4, 0); c.stroke();
-    shell(c, u * 0.68, 0, u * 0.32, u * 0.3, '#d8401a', 0.45);
-    c.strokeStyle = '#1a0e06'; c.lineWidth = 2.4;
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 0.95, s * u * 0.12); c.lineTo(u * 1.3, s * u * 0.35); c.lineTo(u * 1.45, s * u * 0.32); c.stroke(); }
-    eyes(c, u * 0.78, 0, u * 0.08, u * 0.17);
-  } else if (sp.id === 'queen') {
-    c.strokeStyle = '#1a0610'; c.lineWidth = 2.6;
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 1.05, s * u * 0.15); c.lineTo(u * 1.4, s * u * 0.2); c.lineTo(u * 1.75, s * u * 0.6); c.stroke(); }
-    c.fillStyle = 'rgba(230,220,255,0.35)';
-    for (const s of [-1, 1]) { c.beginPath(); c.ellipse(-u * 0.35, s * u * 0.35, u * 0.45, u * 0.16, s * 0.5, 0, TAU); c.fill(); }
-    shell(c, -u * 0.05, 0, u * 0.5, u * 0.32, b, 0.45);
-    shell(c, u * 0.85, 0, u * 0.45, u * 0.4, b, 0.45);
-    c.fillStyle = '#ffd23f'; c.strokeStyle = '#8a5a00'; c.lineWidth = 1.2;
-    c.beginPath(); c.moveTo(u * 0.65, -u * 0.22); c.lineTo(u * 0.6, -u * 0.42); c.lineTo(u * 0.72, -u * 0.3); c.lineTo(u * 0.8, -u * 0.48); c.lineTo(u * 0.88, -u * 0.3); c.lineTo(u * 1.0, -u * 0.42); c.lineTo(u * 0.95, -u * 0.22); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#1a0610';
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 1.18, s * u * 0.2); c.quadraticCurveTo(u * 1.5, s * u * 0.18, u * 1.42, s * u * 0.02); c.lineTo(u * 1.22, s * u * 0.08); c.fill(); }
-    eyes(c, u * 0.95, 0, u * 0.09, u * 0.21);
-  } else if (sp.id === 'moth') {
-    c.strokeStyle = '#d8d0f0'; c.lineWidth = 1.8;
-    for (const s of [-1, 1]) {
-      c.beginPath(); c.moveTo(u * 0.7, s * u * 0.1); c.quadraticCurveTo(u * 1.1, s * u * 0.2, u * 1.4, s * u * 0.55); c.stroke();
-      c.lineWidth = 1;
-      for (let k = 0.2; k < 1; k += 0.2) { const x = u * (0.7 + k * 0.7), y = s * u * (0.1 + k * k * 0.45); c.beginPath(); c.moveTo(x, y); c.lineTo(x + u * 0.08, y + s * u * 0.12); c.stroke(); }
-      c.lineWidth = 1.8;
+    toon(c, 0, 0.02 * u, 0.52 * u, 0.48 * u, sp.skin, sp.c);
+    toon(c, 0.36 * u, -0.02 * u, 0.42 * u, 0.44 * u, sp.skin, sp.c);
+    antennae(c, sp, hx - 0.05 * u, hy - hr * 0.8, 0.75 * u, -0.25, '#a8281a');
+    toon(c, hx, hy, hr, hr * 0.95, sp.head, sp.c);
+  } else if (sp.id === 'ant' || sp.id === 'queen') {
+    if (sp.id === 'queen') {
+      c.fillStyle = 'rgba(235,225,255,0.55)'; c.strokeStyle = 'rgba(80,40,80,0.6)'; c.lineWidth = 2;
+      c.beginPath(); c.ellipse(-0.35 * u, -0.5 * u, 0.6 * u, 0.2 * u, -0.35, 0, TAU); c.fill(); c.stroke();
     }
-    c.fillStyle = '#e8e2fa';
-    for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; c.beginPath(); c.arc(Math.cos(a) * u * 0.38, Math.sin(a) * u * 0.38, u * 0.14, 0, TAU); c.fill(); }
-    shell(c, 0, 0, u * 0.42, u * 0.42, '#cfc6e8', 0.3);
-    shell(c, u * 0.55, 0, u * 0.24, u * 0.24, b, 0.35);
-    eyes(c, u * 0.6, 0, u * 0.08, u * 0.13);
+    toon(c, -0.05 * u, 0.02 * u, 0.44 * u, 0.3 * u, sp.skin, sp.c);
+    toon(c, -0.5 * u, 0.06 * u, 0.15 * u, 0.15 * u, sp.skin, sp.c);
+    antennae(c, sp, hx, hy - hr * 0.75, 0.8 * u, 0.5, shade(sp.head, -0.3));
+    toon(c, hx, hy, hr, hr * 0.9, sp.head, sp.c);
+    // mandibles
+    c.fillStyle = shade(sp.head, -0.6);
+    c.beginPath(); c.moveTo(hx + hr * 0.6, hy + hr * 0.55); c.quadraticCurveTo(hx + hr * 1.35, hy + hr * 0.5, hx + hr * 1.25, hy + hr * 0.95); c.quadraticCurveTo(hx + hr * 1.0, hy + hr * 0.75, hx + hr * 0.7, hy + hr * 0.85); c.fill();
+    if (sp.id === 'queen') {
+      c.fillStyle = '#ffd23f'; c.strokeStyle = '#8a5a00'; c.lineWidth = 2.5; c.lineJoin = 'round';
+      const cx = hx - hr * 0.05, cy = hy - hr * 0.85;
+      c.beginPath(); c.moveTo(cx - hr * 0.45, cy + hr * 0.15); c.lineTo(cx - hr * 0.5, cy - hr * 0.35); c.lineTo(cx - hr * 0.2, cy - hr * 0.1);
+      c.lineTo(cx, cy - hr * 0.5); c.lineTo(cx + hr * 0.2, cy - hr * 0.1); c.lineTo(cx + hr * 0.5, cy - hr * 0.35); c.lineTo(cx + hr * 0.45, cy + hr * 0.15); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ff4a8a'; c.beginPath(); c.arc(cx, cy - hr * 0.02, hr * 0.09, 0, TAU); c.fill();
+    }
+  } else if (sp.id === 'beetle') {
+    toon(c, 0, -0.04 * u, 0.6 * u, 0.55 * u, sp.skin, sp.c);
+    c.strokeStyle = 'rgba(200,235,255,0.5)'; c.lineWidth = 2.5;
+    c.beginPath(); c.ellipse(0, -0.04 * u, 0.42 * u, 0.38 * u, 0, -2.4, -0.6); c.stroke();
+    toon(c, hx, hy, hr, hr * 0.92, sp.head, sp.c);
+    // big horn
+    c.fillStyle = shade(sp.head, -0.6);
+    c.beginPath(); c.moveTo(hx + hr * 0.2, hy - hr * 0.7); c.quadraticCurveTo(hx + hr * 1.2, hy - hr * 1.0, hx + hr * 1.35, hy - hr * 2.0);
+    c.quadraticCurveTo(hx + hr * 1.55, hy - hr * 0.6, hx + hr * 0.85, hy - hr * 0.15); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(160,210,255,0.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(hx + hr * 0.5, hy - hr * 0.75); c.quadraticCurveTo(hx + hr * 1.15, hy - hr * 1.0, hx + hr * 1.28, hy - hr * 1.7); c.stroke();
+  } else if (sp.id === 'firefly' || sp.id === 'bombard') {
+    toon(c, 0, 0, 0.5 * u, 0.46 * u, sp.skin, sp.c);
+    if (sp.id === 'firefly') { c.fillStyle = '#c42a2a'; c.beginPath(); c.arc(0.05 * u, -0.2 * u, 0.09 * u, 0, TAU); c.fill(); }
+    antennae(c, sp, hx - 0.05 * u, hy - hr * 0.75, (sp.id === 'firefly' ? 0.95 : 0.65) * u, 0.4, shade(sp.skin, -0.3));
+    toon(c, hx, hy, hr, hr * 0.95, sp.head, sp.c);
   } else if (sp.id === 'spider') {
-    shell(c, 0, 0, u * 0.55, u * 0.48, b, 0.45);
-    c.fillStyle = rgba(sp.c, 0.55); c.beginPath(); c.ellipse(-u * 0.05, 0, u * 0.25, u * 0.12, 0, 0, TAU); c.fill();
-    c.fillStyle = '#1a0c24';
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 0.5, s * u * 0.12); c.quadraticCurveTo(u * 0.78, s * u * 0.14, u * 0.72, s * u * 0.02); c.lineTo(u * 0.55, s * u * 0.04); c.fill(); }
-    c.strokeStyle = '#1a0c24'; c.lineWidth = 3;
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 0.45, s * u * 0.2); c.lineTo(u * 0.75, s * u * 0.32); c.stroke(); }
-    eyes(c, u * 0.38, 0, u * 0.08, u * 0.1);
-    c.fillStyle = '#fff';
-    for (const s of [-1, 1]) { c.beginPath(); c.arc(u * 0.28, s * u * 0.24, u * 0.045, 0, TAU); c.arc(u * 0.45, s * u * 0.24, u * 0.04, 0, TAU); c.fill(); }
+    toon(c, 0.05 * u, 0, 0.66 * u, 0.52 * u, sp.skin, sp.c);
+    c.fillStyle = rgba(sp.c, 0.5); c.beginPath(); c.ellipse(-0.1 * u, -0.25 * u, 0.25 * u, 0.1 * u, 0, 0, TAU); c.fill();
+    // fangs
+    c.fillStyle = '#f4f0ff'; c.strokeStyle = shade(sp.skin, -0.7); c.lineWidth = 2.5;
+    for (const dx of [0, 0.14]) {
+      c.beginPath(); c.moveTo(hx + hr * (0.45 + dx), hy + hr * 0.55); c.lineTo(hx + hr * (0.62 + dx), hy + hr * 1.05); c.lineTo(hx + hr * (0.75 + dx), hy + hr * 0.55); c.closePath(); c.fill(); c.stroke();
+    }
+  } else if (sp.id === 'moth') {
+    c.fillStyle = shade(sp.skin, 0.35);
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU; c.beginPath(); c.arc(Math.cos(a) * 0.44 * u, Math.sin(a) * 0.4 * u, 0.15 * u, 0, TAU); c.fill(); }
+    toon(c, 0, 0, 0.46 * u, 0.42 * u, sp.skin, sp.c);
+    // feathery antennae
+    c.strokeStyle = shade(sp.skin, -0.5); c.lineWidth = 3; c.lineCap = 'round';
+    for (const off of [-0.1, 0.12]) {
+      const bx = hx + off * u, by = hy - hr * 0.8;
+      c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx + 0.3 * u, by - 0.5 * u, bx + 0.1 * u, by - 0.85 * u); c.stroke();
+      for (let k = 0.2; k < 1; k += 0.16) {
+        const x = bx + 0.3 * u * 2 * k * (1 - k) + 0.1 * u * k * k, y = by - 0.85 * u * k;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x - 0.14 * u, y - 0.05 * u); c.moveTo(x, y); c.lineTo(x + 0.14 * u, y - 0.05 * u); c.stroke();
+      }
+    }
+    toon(c, hx, hy, hr, hr * 0.95, sp.head, sp.c);
   }
   return cv;
 }
 
-// glossy, glowing rear bulb; b = brightness 0..1
+// glowing, segmented rear: the star of the show; bright = 0..1
 function drawAbdomen(sp, bright) {
   const cv = document.createElement('canvas'); cv.width = cv.height = ABD_S;
   const c = cv.getContext('2d'); c.translate(ABD_S / 2, ABD_S / 2);
-  const A = ABD_A, ry = A * 0.82, col = sp.c;
-  const g = c.createRadialGradient(-A * 0.05, 0, 0, 0, 0, A);
-  g.addColorStop(0, shade(col, clamp(-0.65 + bright * 1.35, -0.65, 0.7)));
-  g.addColorStop(0.55, shade(col, -0.72 + bright * 0.82));
-  g.addColorStop(1, shade(col, -0.88 + bright * 0.45));
-  c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, A, ry, 0, 0, TAU); c.fill();
-  // segment bands
-  c.strokeStyle = `rgba(0,0,0,${(0.32 - bright * 0.2).toFixed(2)})`; c.lineWidth = 3;
-  const bands = sp.id === 'grub' ? [-0.55, -0.2, 0.15, 0.5] : [-0.45, -0.05, 0.35];
+  const A = ABD_A, ry = A * 0.8, col = sp.c, ink = shade(sp.skin, -0.75);
+  const path = () => { c.beginPath(); c.ellipse(0, 0, A, ry, 0, 0, TAU); };
+  path(); c.lineWidth = SPR_U * 0.17; c.strokeStyle = ink; c.stroke();
+  // skin tint fades into glow as it charges
+  const base = bright > 0.5 ? col : sp.skin;
+  let g = c.createRadialGradient(-A * 0.2, -ry * 0.25, A * 0.05, 0, 0, A * 1.05);
+  g.addColorStop(0, shade(base, clamp(-0.2 + bright * 0.95, -0.2, 0.8)));
+  g.addColorStop(0.5, shade(base, -0.3 + bright * 0.5));
+  g.addColorStop(1, shade(base, -0.62 + bright * 0.25));
+  path(); c.fillStyle = g; c.fill();
+  // inner lantern glow
+  if (bright > 0) {
+    c.save(); path(); c.clip();
+    g = c.createRadialGradient(-A * 0.05, ry * 0.05, 0, 0, 0, A * (0.4 + bright * 0.6));
+    g.addColorStop(0, `rgba(255,255,240,${(bright * 0.95).toFixed(2)})`); g.addColorStop(0.45, rgba(col, bright * 0.8)); g.addColorStop(1, rgba(col, 0));
+    c.fillStyle = g; c.fillRect(-A, -ry, A * 2, ry * 2);
+    c.restore();
+  }
+  // segment ridges: dark groove + lit edge for a chunky 3D look
+  c.save(); path(); c.clip();
+  const bands = sp.id === 'grub' || sp.id === 'queen' ? [-0.62, -0.3, 0.02, 0.34, 0.64] : [-0.5, -0.12, 0.26, 0.6];
   for (const k of bands) {
-    const hh = ry * Math.sqrt(Math.max(0, 1 - k * k));
-    c.beginPath(); c.moveTo(k * A, -hh); c.quadraticCurveTo(k * A - A * 0.16, 0, k * A, hh); c.stroke();
+    const x = k * A, hh = ry * Math.sqrt(Math.max(0, 1 - k * k)) + 2;
+    c.strokeStyle = `rgba(0,0,0,${(0.42 - bright * 0.22).toFixed(2)})`; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(x, -hh); c.quadraticCurveTo(x - A * 0.2, 0, x, hh); c.stroke();
+    c.strokeStyle = `rgba(255,255,255,${(0.18 + bright * 0.3).toFixed(2)})`; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x + 5, -hh); c.quadraticCurveTo(x - A * 0.2 + 5, 0, x + 5, hh); c.stroke();
   }
   if (sp.id === 'spider') {
-    c.fillStyle = `rgba(255,255,255,${(0.15 + bright * 0.3).toFixed(2)})`;
-    c.beginPath(); c.moveTo(A * 0.5, 0); c.lineTo(A * 0.1, -ry * 0.25); c.lineTo(-A * 0.3, 0); c.lineTo(A * 0.1, ry * 0.25); c.fill();
+    c.fillStyle = `rgba(255,255,255,${(0.2 + bright * 0.3).toFixed(2)})`;
+    c.beginPath(); c.moveTo(A * 0.5, -ry * 0.1); c.lineTo(A * 0.1, -ry * 0.4); c.lineTo(-A * 0.35, -ry * 0.1); c.lineTo(A * 0.1, ry * 0.15); c.fill();
   }
-  // glassy highlight + rim
-  c.fillStyle = 'rgba(255,255,255,0.32)';
-  c.beginPath(); c.ellipse(A * 0.05, -ry * 0.48, A * 0.5, ry * 0.16, -0.08, 0, TAU); c.fill();
-  c.fillStyle = 'rgba(255,255,255,0.5)';
-  c.beginPath(); c.ellipse(A * 0.3, -ry * 0.5, A * 0.12, ry * 0.07, -0.1, 0, TAU); c.fill();
-  c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = 2.5;
-  c.beginPath(); c.ellipse(0, 0, A, ry, 0, 0, TAU); c.stroke();
+  c.restore();
+  // glass highlights
+  c.fillStyle = 'rgba(255,255,255,0.42)';
+  c.beginPath(); c.ellipse(A * 0.02, -ry * 0.58, A * 0.58, ry * 0.15, -0.06, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.95)';
+  c.beginPath(); c.ellipse(-A * 0.45, -ry * 0.48, A * 0.12, ry * 0.07, -0.5, 0, TAU); c.fill();
+  c.beginPath(); c.arc(-A * 0.25, -ry * 0.58, A * 0.04, 0, TAU); c.fill();
   return cv;
 }
 
@@ -238,6 +286,7 @@ class Bug {
     this.displayR += (this.r - this.displayR) * Math.min(1, dt * 7);
     this.displayFill += (this.fill(G) - this.displayFill) * Math.min(1, dt * 5);
     this.squash = Math.max(0, this.squash - dt * 4);
+    this.chompT = Math.max(0, (this.chompT || 0) - dt);
     this.flash = Math.max(0, this.flash - dt * 3);
     this.pounceCD -= dt;
     if (this.held || this.primed) return;
@@ -312,7 +361,7 @@ class Bug {
       if (res.n > 0) {
         const mul = this.ripe ? 0.5 : 1;
         this.mass = Math.min(sp.max, this.mass + res.food * EAT_GAIN * sp.gain * mul);
-        this.idle = 0; this.starve = 0;
+        this.idle = 0; this.starve = 0; this.chompT = 0.3;
         G.onEat(this, res.n);
       }
     }
@@ -397,9 +446,14 @@ class Bug {
 
   draw(c, G) {
     const sp = this.sp, R = this.displayR, u = R * 0.78, f = this.displayFill;
-    const ar = R * 0.6 * (0.8 + 0.95 * f), arY = ar * 0.82;
+    const ar = R * 0.6 * (0.8 + 0.95 * f), arY = ar * 0.8;
     const rearX = -(u * 0.45 + ar * 0.82);
     const rear = this.rearPos();
+    // soft contact shadow
+    if (this.state === 'crawl') {
+      c.fillStyle = 'rgba(0,0,0,0.22)';
+      c.beginPath(); c.ellipse((this.x + rear.x) / 2, this.y + R * 0.75, R * 1.5, R * 0.32, 0, 0, TAU); c.fill();
+    }
     // halo: faint while charging, strong + pulsing when ripe
     if (f > 0.45 || this.ripe) {
       let a, size;
@@ -412,55 +466,68 @@ class Bug {
       c.drawImage(GLOW[this.si], rear.x - size / 2, rear.y - size / 2, size, size);
       c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     }
+    // side view: mirror vertically when heading left so the bug is never upside down
+    const cs = Math.cos(this.angle);
+    if (this.flip ? cs > 0.25 : cs < -0.25) this.flip = !this.flip;
     c.save();
     c.translate(this.x, this.y); c.rotate(this.angle);
+    if (this.flip) c.scale(1, -1);
     const sq = this.squash;
     if (sq > 0) c.scale(1 + sq * 0.2, 1 - sq * 0.2);
     const moving = (this.state === 'crawl' || this.state === 'fly') && !this.held;
-    const ph = this.t * (moving ? 16 * sp.speed : 5);
-    // legs
-    c.strokeStyle = '#140e1a'; c.lineWidth = Math.max(1.2, u * (sp.id === 'spider' ? 0.13 : 0.16));
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    c.beginPath();
-    const n = sp.legs, L = sp.legLen * u, tuck = this.state === 'fly' ? 0.4 : 1;
-    for (let s = -1; s <= 1; s += 2) for (let k = 0; k < n; k++) {
-      const sw = Math.sin(ph + k * 2.1 + (s > 0 ? Math.PI : 0)) * (moving ? 0.3 : 0.1);
-      const spread = n > 1 ? k / (n - 1) - 0.5 : 0;
-      const bx = u * (0.15 - spread * 0.5), by = s * u * 0.3;
-      const kx = bx + u * (-spread * 0.9 + sw * 0.6) * tuck, ky = s * (u * 0.4 + L * 0.7 * tuck);
-      const fx2 = kx + u * (-spread * 0.9 + sw) * tuck, fy2 = ky + s * L * 0.45 * tuck;
-      c.moveTo(bx, by); c.lineTo(kx, ky); c.lineTo(fx2, fy2);
-    }
-    c.stroke();
+    const ph = this.t * (moving ? 15 * sp.speed : 4);
+    const legCol = shade(sp.skin, -0.25), ink = shade(sp.skin, -0.75);
+    const tuck = this.state === 'fly' ? 0.45 : this.state === 'air' ? 0.7 : 1;
+    const n = sp.legs, L = sp.legLen * u;
+    const legs = (far) => {
+      const lw = u * (sp.id === 'spider' ? 0.13 : 0.17);
+      for (let k = 0; k < n; k++) {
+        const sw = Math.sin(ph + k * 2.1 + (far ? Math.PI : 0)) * (moving ? 1 : 0.25);
+        const spread = n > 1 ? k / (n - 1) - 0.5 : 0;
+        const bx = u * (0.18 - spread * (sp.id === 'spider' ? 0.9 : 0.75)) + (far ? u * 0.12 : 0), by = u * 0.28;
+        const kx = bx + (sw * 0.22 - spread * 0.35) * u * tuck, ky = by + (u * 0.18 + L * 0.45) * tuck - Math.max(0, sw) * u * 0.12;
+        const fx = kx + (sw * 0.25 - spread * 0.2) * u * tuck + u * 0.08, fy = ky + L * 0.4 * tuck;
+        c.lineCap = 'round'; c.lineJoin = 'round';
+        c.strokeStyle = ink; c.lineWidth = lw + u * 0.09;
+        c.beginPath(); c.moveTo(bx, by); c.lineTo(kx, ky); c.lineTo(fx, fy); c.stroke();
+        c.strokeStyle = far ? shade(legCol, -0.35) : legCol; c.lineWidth = lw;
+        c.beginPath(); c.moveTo(bx, by); c.lineTo(kx, ky); c.lineTo(fx, fy); c.stroke();
+        if (!far) { c.fillStyle = shade(legCol, -0.2); c.beginPath(); c.ellipse(fx + u * 0.04, fy, lw * 0.75, lw * 0.5, 0, 0, TAU); c.fill(); }
+      }
+    };
+    legs(true);
     // glowing rear
     const lvl = this.ripe ? ABD_LEVELS - 1 : Math.min(ABD_LEVELS - 2, Math.floor(f * (ABD_LEVELS - 1)));
-    const sx = ar / ABD_A;
-    c.drawImage(ABD[this.si][lvl], rearX - (ABD_S / 2) * sx, -(ABD_S / 2) * sx, ABD_S * sx, ABD_S * sx);
+    const sx = ar / ABD_A, cu = CUSTOM[this.si];
+    if (cu && cu.rear) {
+      const w = ar * 2.3;
+      c.drawImage(cu.rear, rearX - w / 2, -w / 2, w, w);
+      c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.15 + f * 0.45;
+      c.drawImage(GLOW[this.si], rearX - ar, -ar, ar * 2, ar * 2);
+      c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    } else c.drawImage(ABD[this.si][lvl], rearX - (ABD_S / 2) * sx, -(ABD_S / 2) * sx, ABD_S * sx, ABD_S * sx);
     if (this.ripe) {
       c.globalCompositeOperation = 'lighter';
       c.globalAlpha = 0.35 + Math.sin(this.t * 8) * 0.15;
       c.fillStyle = sp.c; c.beginPath(); c.ellipse(rearX, 0, ar * 0.7, arY * 0.65, 0, 0, TAU); c.fill();
       c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     }
-    // wings (firefly)
-    if (sp.bigWings) {
-      const flap = this.state === 'fly' || this.state === 'air' ? Math.abs(Math.sin(this.t * 14)) : 0.3;
-      for (const s of [-1, 1]) {
-        c.fillStyle = 'rgba(200,205,240,0.75)'; c.strokeStyle = 'rgba(80,70,120,0.6)'; c.lineWidth = 1.2;
-        c.beginPath(); c.ellipse(-u * 0.2, s * u * (0.35 + flap * 0.45), u * 0.95, u * (0.3 + flap * 0.35), s * (0.6 + flap * 0.3), 0, TAU); c.fill(); c.stroke();
-        c.fillStyle = rgba(sp.c, 0.8);
-        c.beginPath(); c.arc(-u * 0.25, s * u * (0.45 + flap * 0.5), u * 0.14, 0, TAU); c.fill();
-      }
-    } else if (sp.flies) {
-      const flap = this.state === 'fly' || this.state === 'air' ? Math.abs(Math.sin(this.t * 30)) : 0.15;
-      c.fillStyle = 'rgba(220,240,255,0.35)'; c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1;
-      for (const s of [-1, 1]) {
-        c.beginPath(); c.ellipse(-u * 0.6, s * u * (0.2 + flap * 0.5), u * 0.95, u * (0.18 + flap * 0.25), s * (0.15 + flap * 0.4), 0, TAU); c.fill(); c.stroke();
-      }
+    // wings over the rear (moth, firefly)
+    if (sp.bigWings || sp.flies) {
+      const flap = this.state === 'fly' || this.state === 'air' ? Math.sin(this.t * (sp.bigWings ? 14 : 30)) : -0.6;
+      const wl = sp.bigWings ? 1.25 : 0.95;
+      c.fillStyle = sp.bigWings ? 'rgba(205,210,250,0.82)' : 'rgba(220,240,255,0.42)';
+      c.strokeStyle = sp.bigWings ? 'rgba(70,60,120,0.7)' : 'rgba(255,255,255,0.7)'; c.lineWidth = 1.5;
+      c.save(); c.translate(-u * 0.1, -u * 0.35); c.rotate(-0.5 - flap * 0.55);
+      c.beginPath(); c.ellipse(-u * wl * 0.55, 0, u * wl * 0.6, u * wl * 0.3, 0.1, 0, TAU); c.fill(); c.stroke();
+      if (sp.bigWings) { c.fillStyle = rgba(sp.c, 0.85); c.beginPath(); c.arc(-u * 0.6, 0, u * 0.13, 0, TAU); c.fill(); }
+      c.restore();
     }
-    // head + thorax
-    const fs = u / SPR_U;
-    c.drawImage(FRONT[this.si], -SPR_OX * fs, -SPR_OY * fs, SPR_W * fs, SPR_H * fs);
+    // head + thorax, drawn big: these are characters, the face sells it
+    const uf = u * 1.32, fs = uf / SPR_U;
+    if (cu && cu.front) { const w = uf * 3.2; c.drawImage(cu.front, -w * 0.35, -w * 0.6, w, w); }
+    else { c.drawImage(FRONT[this.si], -SPR_OX * fs, -SPR_OY * fs, SPR_W * fs, SPR_H * fs); this.drawFace(c, uf); }
+    legs(false);
     if (this.flash > 0 || this.primed) {
       c.globalCompositeOperation = 'lighter';
       c.fillStyle = `rgba(255,255,255,${this.primed ? 0.6 : this.flash * 0.6})`;
@@ -475,5 +542,55 @@ class Bug {
       c.lineWidth = 2.5; c.lineCap = 'round';
       c.beginPath(); c.arc(rear.x, rear.y, ar * 1.25 + 5, -Math.PI / 2, -Math.PI / 2 + TAU * left); c.stroke();
     }
+  }
+
+  // expressive cartoon face, drawn live so it can blink, chomp and react
+  drawFace(c, u) {
+    const F = FACE[this.sp.id], hx = F.hx * u, hy = F.hy * u, hr = F.hr * u;
+    const ink = '#1a0c14';
+    this.blinkT = (this.blinkT === undefined ? Math.random() * 3 : this.blinkT) - 0.016;
+    if (this.blinkT < -0.12) this.blinkT = 2 + Math.random() * 3;
+    const blink = this.blinkT < 0 ? 0.12 : 1;
+    const air = this.state === 'air' && !this.sp.flies, worried = this.held && !this.ripe;
+    const chomp = (this.chompT || 0) > 0 ? Math.abs(Math.sin(this.t * 22)) : 0;
+    const eyes = F.spider
+      ? [[hx + hr * 0.35, hy - hr * 0.25, hr * 0.36], [hx + hr * 0.78, hy - hr * 0.32, hr * 0.28]]
+      : [[hx + hr * 0.12, hy - hr * 0.16, hr * 0.5], [hx + hr * 0.7, hy - hr * 0.3, hr * 0.37]];
+    // far eye first, then near eye on top
+    for (let i = eyes.length - 1; i >= 0; i--) {
+      const [ex, ey, er] = eyes[i], ery = er * 1.08 * blink * (air ? 1.15 : 1);
+      c.fillStyle = ink; c.beginPath(); c.ellipse(ex, ey, er + u * 0.045, ery + u * 0.045, 0, 0, TAU); c.fill();
+      c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(ex, ey, er, ery, 0, 0, TAU); c.fill();
+      if (blink === 1) {
+        const pr = er * (air ? 0.38 : this.ripe ? 0.6 : 0.56), px = ex + er * 0.28, py = ey + er * (worried ? 0.15 : 0.05);
+        const g = c.createRadialGradient(px - pr * 0.3, py - pr * 0.3, 1, px, py, pr);
+        g.addColorStop(0, '#5a3a1a'); g.addColorStop(0.55, '#24120a'); g.addColorStop(1, '#0a0406');
+        c.fillStyle = g; c.beginPath(); c.arc(px, py, pr, 0, TAU); c.fill();
+        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(px - pr * 0.3, py - pr * 0.4, pr * 0.34, 0, TAU); c.fill();
+        c.beginPath(); c.arc(px + pr * 0.35, py + pr * 0.3, pr * 0.13, 0, TAU); c.fill();
+      }
+      if (F.spider) {
+        c.fillStyle = ink;
+        for (const [dx, dy] of [[0.1, -0.75], [0.45, -0.85]]) { c.beginPath(); c.arc(hx + hr * dx, hy + hr * dy, hr * 0.1, 0, TAU); c.fill(); }
+      }
+    }
+    // brows: determined by default, raised when flung, extra fierce when glowing
+    c.strokeStyle = ink; c.lineCap = 'round'; c.lineWidth = u * 0.13;
+    for (let i = 0; i < 2; i++) {
+      const [ex, ey, er] = eyes[i], lift = air || worried ? -er * 0.55 : 0, tilt = air || worried ? -0.25 : this.ripe ? 0.55 : 0.38;
+      const by = ey - er * 1.05 + lift;
+      c.beginPath(); c.moveTo(ex - er * 0.85, by - er * tilt * 0.6); c.quadraticCurveTo(ex, by - er * 0.25, ex + er * 0.8, by + er * tilt * 0.6); c.stroke();
+    }
+    // mouth: grin, chomp while eating, wide when glowing, "O" when flung
+    const mx = hx + hr * 0.62, my = hy + hr * 0.5;
+    const open = air ? 0.5 : this.ripe ? 0.55 + chomp * 0.2 : 0.18 + chomp * 0.45;
+    const mw = hr * (air ? 0.28 : 0.42), mh = hr * open;
+    c.fillStyle = '#3a0a10';
+    c.beginPath();
+    if (air) c.ellipse(mx, my, mw * 0.7, mh * 0.7, 0, 0, TAU);
+    else { c.moveTo(mx - mw, my - mh * 0.1); c.quadraticCurveTo(mx, my + mh * 1.4, mx + mw * 0.9, my - mh * 0.35); c.quadraticCurveTo(mx, my + mh * 0.2, mx - mw, my - mh * 0.1); }
+    c.fill();
+    c.lineWidth = u * 0.05; c.strokeStyle = ink; c.stroke();
+    if (open > 0.3 && !air) { c.fillStyle = '#ff5a6e'; c.beginPath(); c.ellipse(mx - mw * 0.05, my + mh * 0.45, mw * 0.45, mh * 0.28, 0, 0, TAU); c.fill(); }
   }
 }
