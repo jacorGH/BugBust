@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Jewelbug">
+  <meta name="theme-color" content="#0b0a12">
+  <title>Jewelbug Bust</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="hud-row">
+      <div class="pill">LV <b id="lvl">1</b></div>
+      <div class="prog">
+        <div class="prog-fill" id="progFill"></div>
+        <span id="progText">0%</span>
+      </div>
+      <div class="pill supply"><span class="bug-ico"></span><b id="supply">0</b></div>
+      <button class="icon-btn" id="btnPause" aria-label="Pause">
+        <svg viewBox="0 0 24 24" width="18" height="18"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="currentColor"/></svg>
+      </button>
+    </div>
+    <div class="score-row"><span id="score">0</span></div>
+  </div>
+
+  <div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
+
+  <div class="overlay" id="menu">
+    <div class="card">
+      <div class="logo">
+        <div class="logo-top">Jewelbug</div>
+        <div class="logo-bot">BUST!</div>
+      </div>
+      <p class="tag">Feed the bugs. Watch them glow.<br>Pop them to clear the garden.</p>
+      <button class="btn primary" id="btnPlay">Play</button>
+      <button class="btn" id="btnNew">New Game</button>
+      <button class="btn ghost" id="btnHow">How to Play</button>
+      <div class="best" id="menuBest"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="how">
+    <div class="card how">
+      <h2>How to Play</h2>
+      <ul>
+        <li><b>Tap empty space</b> to drop the next bug right there.</li>
+        <li>Bugs <b>tunnel</b> through leaves, soil and objects, growing as they eat.</li>
+        <li>Bugs of the <b>same color</b> gobble each other into one bigger bug.</li>
+        <li>When a bug <b>glows</b>, tap it to <b>BUST</b>. Bigger bugs blast bigger holes.</li>
+        <li>A blast sets off other glowing bugs nearby: <b>chains</b> score more.</li>
+        <li><b>Drag</b> a bug to fling it. Tap a bug that isn't glowing to make it hop.</li>
+        <li><b>Pebbles</b> can't be eaten. Only a bust breaks them.</li>
+        <li>Don't wait too long: glowing bugs <b>fly away</b> when their ring runs out.</li>
+        <li>Clear the goal % before you run out of bugs. Leftover bugs are bonus points.</li>
+      </ul>
+      <button class="btn primary" id="btnHowBack">Got it</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="pause">
+    <div class="card">
+      <h2>Paused</h2>
+      <button class="btn primary" id="btnResume">Resume</button>
+      <button class="btn" id="btnRestart">Restart Level</button>
+      <button class="btn" id="btnSound">Sound: On</button>
+      <button class="btn ghost" id="btnQuit">Main Menu</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="result">
+    <div class="card">
+      <h2 id="resTitle">Garden Cleared!</h2>
+      <div class="stars" id="resStars"></div>
+      <div class="stats" id="resStats"></div>
+      <button class="btn primary" id="btnNext">Next Level</button>
+      <button class="btn ghost" id="btnResMenu">Main Menu</button>
+    </div>
+  </div>
+
+  <script src="js/util.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/bug.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
