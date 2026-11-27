@@ -83,3 +83,54 @@ function spawnItems(T, cfg, R) {
   place('nectar', cfg.nectar);
   return items;
 }
+
+// Hive boss: a solid honeycomb rock that only blasts can crack
+class Hive {
+  constructor(x, y, hp) { this.x = x; this.y = y; this.r = 38; this.hp = hp; this.maxHp = hp; this.t = 0; this.hit = 0; this.dead = false; }
+  update(dt) { this.t += dt; this.hit = Math.max(0, this.hit - dt * 3); }
+  draw(c) {
+    const { x, y, r } = this, dmg = 1 - this.hp / this.maxHp;
+    const shake = this.hit * 4;
+    const ox = x + (Math.random() - 0.5) * shake, oy = y + (Math.random() - 0.5) * shake;
+    c.globalCompositeOperation = 'lighter';
+    const p = 0.5 + 0.5 * Math.sin(this.t * (2 + dmg * 6));
+    let g = c.createRadialGradient(ox, oy, 0, ox, oy, r * 2.4);
+    g.addColorStop(0, `rgba(255,170,40,${(0.25 + dmg * 0.35 + p * 0.15).toFixed(3)})`); g.addColorStop(1, 'rgba(255,170,40,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(ox, oy, r * 2.4, 0, TAU); c.fill();
+    c.globalCompositeOperation = 'source-over';
+    // honeycomb cells
+    const cell = r * 0.36;
+    for (let q = -2; q <= 2; q++) for (let rr = -2; rr <= 2; rr++) {
+      const hx = ox + cell * 1.5 * q, hy = oy + cell * Math.sqrt(3) * (rr + q / 2);
+      if ((hx - ox) ** 2 + (hy - oy) ** 2 > r * r) continue;
+      c.beginPath();
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const px = hx + Math.cos(a) * cell, py = hy + Math.sin(a) * cell; i ? c.lineTo(px, py) : c.moveTo(px, py); }
+      c.closePath();
+      g = c.createRadialGradient(hx - cell * 0.3, hy - cell * 0.3, 1, hx, hy, cell);
+      g.addColorStop(0, '#b59a7a'); g.addColorStop(1, '#5a4632');
+      c.fillStyle = g; c.fill();
+      c.strokeStyle = '#2a1e12'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = `rgba(255,${(150 + p * 60) | 0},40,${(0.35 + dmg * 0.5).toFixed(3)})`;
+      c.beginPath(); c.arc(hx, hy, cell * 0.42, 0, TAU); c.fill();
+    }
+    // cracks
+    c.strokeStyle = `rgba(255,200,90,${(0.5 + p * 0.4).toFixed(2)})`; c.lineWidth = 2.2; c.lineCap = 'round';
+    const cracks = Math.round(dmg * 6);
+    for (let i = 0; i < cracks; i++) {
+      const a = i * 2.4 + 0.5;
+      c.beginPath(); c.moveTo(ox, oy);
+      c.lineTo(ox + Math.cos(a) * r * 0.45, oy + Math.sin(a) * r * 0.45 + 4);
+      c.lineTo(ox + Math.cos(a + 0.3) * r * 0.95, oy + Math.sin(a + 0.3) * r * 0.95);
+      c.stroke();
+    }
+    if (this.hit > 0) { c.fillStyle = `rgba(255,255,255,${(this.hit * 0.5).toFixed(2)})`; c.beginPath(); c.arc(ox, oy, r, 0, TAU); c.fill(); }
+    // hp pips
+    const pw = 10, gap = 4, tw = this.maxHp * (pw + gap) - gap;
+    for (let i = 0; i < this.maxHp; i++) {
+      const px = x - tw / 2 + i * (pw + gap), py = y - r - 16;
+      c.fillStyle = i < this.hp ? '#ffb52e' : 'rgba(255,255,255,0.2)';
+      c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 1.5;
+      roundRectPath(c, px, py, pw, 7, 3); c.fill(); c.stroke();
+    }
+  }
+}

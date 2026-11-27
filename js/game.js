@@ -7,18 +7,17 @@ const $ = id => document.getElementById(id);
 const UI = {
   hud: $('hud'), lvl: $('lvl'), score: $('score'), fill: $('progFill'), ptext: $('progText'), supply: $('supply'),
   banner: $('banner'), bTitle: $('bannerTitle'), bSub: $('bannerSub'),
-  menu: $('menu'), how: $('how'), pause: $('pause'), result: $('result'),
-  btnPlay: $('btnPlay'), btnNew: $('btnNew'), btnHow: $('btnHow'), btnHowBack: $('btnHowBack'),
-  btnPause: $('btnPause'), btnResume: $('btnResume'), btnRestart: $('btnRestart'), btnSound: $('btnSound'), btnQuit: $('btnQuit'),
-  resTitle: $('resTitle'), resStars: $('resStars'), resStats: $('resStats'), btnNext: $('btnNext'), btnResMenu: $('btnResMenu'),
-  menuBest: $('menuBest'), combo: $('combo'), comboText: $('comboText'), comboBar: $('comboBar')
+  menu: $('menu'), how: $('how'), pause: $('pause'), result: $('result'), levels: $('levels'),
+  btnPlay: $('btnPlay'), btnLevels: $('btnLevels'), btnHow: $('btnHow'), btnHowBack: $('btnHowBack'),
+  btnPause: $('btnPause'), btnResume: $('btnResume'), btnRestart: $('btnRestart'), btnQuit: $('btnQuit'),
+  resTitle: $('resTitle'), resStars: $('resStars'), resStats: $('resStats'), resUnlocks: $('resUnlocks'), btnNext: $('btnNext'), btnResMenu: $('btnResMenu'),
+  menuBest: $('menuBest'), combo: $('combo'), comboText: $('comboText'), comboBar: $('comboBar'),
+  obj: $('obj'), objText: $('objText'), power: $('btnPower'), powerIcon: $('powerIcon'), pauseObj: $('pauseObj')
 };
 
 const DPR = Math.min(2, window.devicePixelRatio || 1);
 let CW = 0, CH = 0;
 const view = { s: 1, ox: 0, oy: 0 };
-const save = Store.get('gb.save', { level: 1, best: 0, hints: {} });
-if (!save.hints) save.hints = {};
 
 const G = {
   state: 'menu', demo: false, level: 1, score: 0, runStart: 0, levelScore: 0,
@@ -27,6 +26,7 @@ const G = {
   endT: 0, clearT: 0, resultShown: false, chainBest: 0, drag: null, time: 0,
   items: [], queue: [], combo: 0, comboT: 0, comboBest: 0, hitStop: 0, slowT: 0,
   punch: { v: 0, x: 0, y: 0 }, flash: { a: 0, c: '#fff' }, milestone: 0, moteT: 0,
+  stats: {}, objective: null, hive: null, power: null, bombs: [], shownScore: 0, introT: 0, daily: false,
   ripeMass() {
     if (this.terrain && this.terrain.softCount < 40) return 0; // nothing left to eat: everyone is ready
     return this.supply > 0 ? 45 : 26;                          // last bugs ripen sooner
@@ -54,6 +54,7 @@ const G = {
   },
   molt(b) {
     b.dead = true;
+    this.stats.molts++;
     const col = SPECIES[b.si].c;
     this.fx.moth(b.x, b.y, col);
     this.fx.sparks(b.x, b.y, col, 10, 80);
@@ -64,25 +65,8 @@ const G = {
 };
 
 const sfx = (name, ...a) => { if (!G.demo) Sfx[name](...a); };
+const fxScale = () => save.settings.fx === 'lite' ? 0.35 : 1;
 const W = () => G.terrain.W, H = () => G.terrain.H;
-
-function levelConfig(n, area) {
-  const k = clamp(area / 240000, 0.75, 2.6), sk = Math.sqrt(k);
-  const species = n === 1 ? [0, 1] : n === 2 ? [0, 1, 2] : n === 3 ? [0, 1, 2, 3] : [0, 1, 2, 3, 4];
-  const rocks = n < 2 ? 0 : Math.round(Math.min(3 + n * 1.3, 18) * sk);
-  const wood = Math.round(Math.min(3 + n, 12) * sk), roots = Math.min(1 + Math.floor(n / 2), 5);
-  return {
-    n, theme: THEMES[(n - 1) % THEMES.length], species, rocks, wood, roots,
-    pods: Math.round((n < 2 ? 1 : Math.min(2 + Math.floor(n / 2), 6)) * sk),
-    nectar: Math.round((2 + (n > 3 ? 1 : 0)) * sk),
-    objects: Math.round((6 + Math.min(n, 8)) * sk),
-    supply: Math.round((16 + species.length * 0.8 + rocks * 0.2 + wood * 0.1) * k),
-    goal: Math.min(0.82 + n * 0.008, 0.92),
-    ripeTime: Math.max(5.5, 10 - n * 0.3),
-    dropTime: Math.max(2.2, 3.6 - n * 0.1),
-    maxAlive: Math.round(7 + k * 2)
-  };
-}
 
 // ---------- sizing ----------
 // Measure what's actually visible. On iPhone, innerHeight / 100% can include space
@@ -123,34 +107,51 @@ function onResize() {
 }
 
 // ---------- level flow ----------
-function startLevel(n, demo = false) {
-  G.level = n; G.demo = demo;
+function startLevel(n, demo = false, daily = false) {
+  G.level = n; G.demo = demo; G.daily = daily;
   const hb = UI.hud.getBoundingClientRect().bottom;
   G.hudBottom = hb > 0 ? hb : 60;
   resize();
   const top = Math.max(PH * 0.22, G.hudBottom + 84);
-  G.cfg = levelConfig(n, CW * (PH - top));
-  const seed = demo ? (Math.random() * 1e9) | 0 : n * 7919 + 13;
+  G.cfg = levelConfig(n, CW * (PH - top), daily);
+  const seed = demo ? (Math.random() * 1e9) | 0 : daily ? +todayKey() : n * 7919 + 13;
   G.terrain = new Terrain(CW, PH, DPR, top, G.cfg, mulberry32(seed));
   G.items = spawnItems(G.terrain, G.cfg, mulberry32(seed + 77));
+  G.hive = null;
+  if (G.cfg.hive) {
+    const T = G.terrain, hx = T.W * (0.3 + mulberry32(seed + 5)() * 0.4), hy = T.topY + (T.H - T.topY) * 0.62;
+    G.hive = new Hive(hx, hy, G.cfg.hiveHp);
+    T.stampHive(hx, hy, G.hive.r);
+    G.items = G.items.filter(it => Math.hypot(it.x - hx, it.y - hy) > G.hive.r + 30);
+  }
   fitView();
-  G.bugs = []; G.fx = new FX(); G.pending = [];
-  G.supply = G.cfg.supply; G.dangler = null; G.danglerCD = 0.5;
+  G.bugs = []; G.fx = new FX(); G.pending = []; G.bombs = [];
+  G.supply = G.cfg.supply; G.dangler = null; G.danglerCD = 0.9;
   G.levelScore = 0; G.endT = 0; G.clearT = 0; G.resultShown = false; G.chainBest = 0; G.drag = null; G.time = 0;
   G.combo = 0; G.comboT = 0; G.comboBest = 0; G.hitStop = 0; G.slowT = 0; G.punch.v = 0; G.flash.a = 0; G.milestone = 0;
+  G.stats = { molts: 0, merges: 0, devour: 0, pods: 0, nectarFed: 0, giant: 0,
+    podsTotal: G.items.filter(i => i.type === 'pod').length, nectarTotal: G.items.filter(i => i.type === 'nectar').length };
+  G.objective = chooseObjective(n, G.cfg, mulberry32(seed + 3));
+  G.power = !demo && save.power && isUnlocked(save.power) ? { id: save.power, charge: 0.35, armed: false } : null;
   G.queue = []; fillQueue();
   G.runStart = G.score;
+  G.introT = demo ? 1 : 0; G.terrain.alpha = demo ? 1 : 0;
   G.state = demo ? 'demo' : 'play';
   if (!demo) {
-    showBanner(`Level ${n}`, `${G.cfg.theme.name} · clear ${Math.round(G.cfg.goal * 100)}%`);
-    if (n === 1) setTimeout(() => hint('drop', 'Tap anywhere to drop a bug', 'Watch its rear glow as it eats'), 1800);
-    if (n === 2) setTimeout(() => hint('pebble', 'Rocks need a huge bug or a BUST', 'Wood needs a big bug'), 3600);
-    if (n === 1) setTimeout(() => hint('pod', 'Hit spore pods with a blast', 'They explode too. Nectar makes bugs swell!'), 7000);
+    Music.setWorld(G.cfg.w - 1);
+    const title = daily ? 'Daily Garden' : G.cfg.hive ? `Level ${n} · Hive!` : `Level ${n}`;
+    const sub = G.cfg.hive ? `Break the hive · clear ${Math.round(G.cfg.goal * 100)}%` : `${G.cfg.theme.name} · clear ${Math.round(G.cfg.goal * 100)}%`;
+    showBanner(title, sub);
+    setTimeout(() => { if (G.state === 'play' && G.level === n) showBanner('★ Goal', objText(G.objective), 2200, true); }, 2300);
+    if (n === 1) setTimeout(() => hint('drop', 'Tap anywhere to drop a bug', 'Watch its rear glow as it eats'), 4600);
+    if (n === 2) setTimeout(() => hint('pebble', 'Rocks need a huge bug or a BUST', 'Wood needs a big bug'), 5200);
+    if (G.cfg.hive) setTimeout(() => hint('hive', 'Blast the hive to crack it', 'Every hit shakes loose a bonus bug'), 4600);
   }
   hudCache = {};
+  G.shownScore = G.score;
   updateHud();
 }
-function startDemo() { startLevel(1 + ((Math.random() * 6) | 0), true); }
+function startDemo() { startLevel(1 + ((Math.random() * 30) | 0), true); }
 
 function aliveCount() { let n = 0; for (const b of G.bugs) if (!b.dead) n++; return n; }
 
@@ -166,7 +167,7 @@ function newDangler() {
   G.dangler = { bug, t: 0, baseX: W() * (0.25 + Math.random() * 0.5), x: W() / 2, phase: Math.random() * TAU };
   const sp = SPECIES[bug.si];
   if (!G.demo && !save.hints['sp_' + sp.id]) {
-    save.hints['sp_' + sp.id] = 1; Store.set('gb.save', save);
+    save.hints['sp_' + sp.id] = 1; persist();
     showBanner(`New bug: ${sp.name}`, sp.blurb, 3000, true);
   }
 }
@@ -185,13 +186,24 @@ function dropBug(x) {
 function addScore(p) { G.score += p; G.levelScore += p; }
 
 function blastR(b) { return (b.r * 3.6 + 18) * b.sp.blast; }
+// circles a bust covers; the bombardier sprays a long line out of its rear
+function blastShape(b) {
+  const R = blastR(b), rp = b.rearPos();
+  if (b.sp.id === 'bombard') {
+    const dx = -Math.cos(b.angle), dy = -Math.sin(b.angle), out = [];
+    for (let i = 0; i < 4; i++) out.push({ x: rp.x + dx * i * R * 0.72, y: rp.y + dy * i * R * 0.72, R: R * (0.62 - i * 0.05) });
+    return out;
+  }
+  return [{ x: rp.x, y: rp.y, R }];
+}
 
 // screen juice for any explosion
 function juice(x, y, R, color, depth, big = 1) {
-  G.hitStop = Math.max(G.hitStop, Math.min(0.13, (0.035 + depth * 0.025 + R / 3500) * big));
-  G.punch.v = Math.max(G.punch.v, Math.min(0.07, 0.018 + depth * 0.012 + R / 6000)); G.punch.x = x; G.punch.y = y;
-  G.flash.a = Math.max(G.flash.a, Math.min(0.4, 0.08 + depth * 0.06 + R / 1200)); G.flash.c = color;
-  G.fx.shake = Math.min(18, 5 + R * 0.05 + depth * 2.5);
+  const k = fxScale();
+  G.hitStop = Math.max(G.hitStop, Math.min(0.13, (0.035 + depth * 0.025 + R / 3500) * big) * (k < 1 ? 0.5 : 1));
+  G.punch.v = Math.max(G.punch.v, Math.min(0.07, 0.018 + depth * 0.012 + R / 6000) * k); G.punch.x = x; G.punch.y = y;
+  G.flash.a = Math.max(G.flash.a, Math.min(0.4, 0.08 + depth * 0.06 + R / 1200) * k); G.flash.c = color;
+  G.fx.shake = Math.min(18, 5 + R * 0.05 + depth * 2.5) * k;
 }
 
 function bumpCombo() {
@@ -199,11 +211,18 @@ function bumpCombo() {
   G.comboT = 3.2;
   G.comboBest = Math.max(G.comboBest, G.combo);
   if (G.combo >= 2) { sfx('combo', G.combo); hudCache.comboPop = true; }
+  Music.setIntensity(G.combo >= 2 ? 1 + (G.combo >= 5 ? 1 : 0) : 0);
   return 1 + Math.min(3, (G.combo - 1) * 0.25);
 }
+function chargePower(v) {
+  if (!G.power || G.demo) return;
+  const was = G.power.charge;
+  G.power.charge = Math.min(1, G.power.charge + v);
+  if (was < 1 && G.power.charge >= 1) { sfx('whistle'); hudCache.powerPop = true; }
+}
 
-// blast at (x,y): terrain, bugs, items. Returns cleared cells.
-function explode(x, y, R, depth, originSi) {
+// blast at (x,y): terrain, bugs, items, hive. Returns cleared cells.
+function explode(x, y, R, depth, originSi, hit = {}) {
   const T = G.terrain;
   const cleared = T.blast(x, y, R);
   for (const o of G.bugs) {
@@ -232,29 +251,55 @@ function explode(x, y, R, depth, originSi) {
       G.fx.text(it.x, it.y - 14, 'splat', '#ffcf7a', 12, 0.7);
     }
   }
+  const hv = G.hive;
+  if (hv && !hv.dead && !hit.hive && Math.hypot(hv.x - x, hv.y - y) < R + hv.r) { hit.hive = true; hiveHit(depth, originSi); }
   return cleared;
+}
+
+function hiveHit(depth, originSi) {
+  const hv = G.hive;
+  hv.hp--; hv.hit = 1;
+  G.fx.sparks(hv.x, hv.y, '#ffb52e', 24, 220); G.fx.clods(hv.x, hv.y, ['#7a6248', '#5a4632', '#b59a7a'], 12, 300);
+  sfx('hiveHit');
+  if (!G.demo) { G.supply++; G.fx.text(hv.x, hv.y - hv.r - 30, '+1 BUG', '#ffe066', 16); addScore(500); }
+  if (hv.hp <= 0) {
+    hv.dead = true;
+    G.terrain.unstampHive(hv.x, hv.y, hv.r);
+    const cleared = explode(hv.x, hv.y, hv.r * 3.2, depth + 1, originSi, { hive: true });
+    addScore(5000 + cleared * 2);
+    G.fx.burst(hv.x, hv.y, hv.r * 4, '#ffb52e'); G.fx.confetti(hv.x, hv.y, 70, 1.4);
+    G.fx.sparks(hv.x, hv.y, '#ffe066', 60, 500); G.fx.ring(hv.x, hv.y, hv.r * 3.2, '#ffb52e', 0.7);
+    G.fx.text(W() / 2, H() * 0.36, 'HIVE BROKEN!', '#ffd23f', 34, 1.6, 'milestone');
+    if (!G.demo) { juice(hv.x, hv.y, hv.r * 4, '#ffb52e', 3, 1.4); G.slowT = 0.6; }
+    sfx('hiveBreak');
+  }
 }
 
 function bust(b, depth = 0, originSi = b.si) {
   if (b.dead) return;
   b.dead = true; b.primed = false;
   if (G.drag && G.drag.bug === b) G.drag = null;
-  const T = G.terrain, R = blastR(b);
-  const rp = b.rearPos(), bx = rp.x, by = rp.y;
-  const cleared = explode(bx, by, R, depth, originSi);
+  const T = G.terrain, shape = blastShape(b), R = blastR(b);
+  const hit = {};
+  let cleared = 0;
+  for (const c of shape) cleared += explode(c.x, c.y, c.R, depth, originSi, hit);
+  const bx = shape[0].x, by = shape[0].y;
   const col = SPECIES[b.si].c;
   const cm = G.demo ? 1 : bumpCombo();
   const mult = (1 + depth * 0.5) * (depth > 0 && b.si === originSi ? 2 : 1) * cm;
   const pts = Math.round((50 + b.mass * 4 + cleared * 2) * mult);
   addScore(pts);
+  if (b.mass >= 75) G.stats.giant++;
+  chargePower(0.1 + depth * 0.05);
   const fx = G.fx;
-  fx.burst(bx, by, R * 1.1, col);
+  for (const c of shape) fx.burst(c.x, c.y, c.R * 1.1, col);
   fx.shards(bx, by, col, 26 + ((b.mass / 3) | 0), 240 + R * 2);
   fx.shards(bx, by, '#ffffff', 8, 200 + R * 2);
+  if (isUnlocked('gold') && !G.demo) fx.shards(bx, by, '#ffd23f', 18, 260 + R * 2);
   fx.leaves(bx, by, [...T.theme.leaves, ...T.theme.accent], Math.min(70, 12 + ((cleared / 12) | 0)), 180 + R * 2.2);
   fx.clods(bx, by, [T.theme.soil[0], shade(T.theme.soil[0], 0.15), T.theme.pebble], Math.min(30, 6 + ((cleared / 30) | 0)), 200 + R * 2);
   fx.sparks(bx, by, col, 26, R * 3);
-  fx.ring(bx, by, R, col, 0.5);
+  for (const c of shape) fx.ring(c.x, c.y, c.R, col, 0.5);
   fx.ring(bx, by, R * 0.7, '#ffffff', 0.3);
   fx.text(bx, by - 10, '+' + pts, depth || cm > 1 ? '#ffe066' : '#ffffff', 16 + Math.min(18, depth * 3 + b.mass / 10 + (cm - 1) * 4));
   if (!G.demo) juice(bx, by, R, col, depth);
@@ -264,16 +309,37 @@ function bust(b, depth = 0, originSi = b.si) {
     fx.text(W() / 2, H() * 0.42, `CHAIN ×${depth + 1}!`, col, 30 + depth * 3, 1.2, 'chain');
     sfx('chain', depth);
   }
+  // species specials
+  if (b.sp.id === 'queen') {
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + (i - 1) * 0.7, ant = new Bug(bx, by, 1, 9);
+      ant.launch(Math.cos(a) * 320, Math.sin(a) * 320);
+      G.bugs.push(ant);
+    }
+    fx.text(bx, by - 34, '+3 ANTS', SPECIES[1].c, 15);
+  } else if (b.sp.id === 'moth') {
+    const DR = R * 1.4;
+    let n = 0;
+    for (const o of G.bugs) {
+      if (o.dead || o.ripe || o.primed || o === b) continue;
+      if (Math.hypot(o.x - bx, o.y - by) < DR) { o.mass = Math.min(o.sp.max, Math.max(o.mass, o.ripeAt(G))); o.flash = 1; n++; }
+    }
+    for (let i = 0; i < 40; i++) { const a = Math.random() * TAU, rr = Math.random() * DR; fx.mote(bx + Math.cos(a) * rr, by + Math.sin(a) * rr, '#c8d4ff'); }
+    fx.ring(bx, by, DR, '#c8d4ff', 0.9);
+    if (n) fx.text(bx, by - 34, `${n} GLOWING!`, '#c8d4ff', 15);
+  }
 }
 
 function podExplode(it, depth, originSi) {
   if (it.dead) return;
   it.dead = true;
+  G.stats.pods++;
   const T = G.terrain, R = POD_BLAST;
   const cleared = explode(it.x, it.y, R, depth, originSi);
   const cm = G.demo ? 1 : bumpCombo();
   const pts = Math.round((150 + cleared * 2) * cm);
   addScore(pts);
+  chargePower(0.06);
   const fx = G.fx;
   fx.burst(it.x, it.y, R * 1.2, POD_COLOR);
   fx.sparks(it.x, it.y, POD_COLOR, 40, R * 3.4);
@@ -296,7 +362,7 @@ function merge(big, small) {
   G.fx.ring(big.x, big.y, big.r * 2.2, col, 0.35);
   G.fx.sparks(big.x, big.y, col, 12, 100);
   G.fx.text(big.x, big.y - big.r - 10, 'GULP!', col, 14, 0.8);
-  addScore(25);
+  addScore(25); G.stats.merges++;
   sfx('gulp');
   hint('merge', 'Same bugs merge into one!', 'Drag a bug to fling it at a match');
 }
@@ -309,7 +375,7 @@ function devour(pred, prey) {
   if (pred.ripe) pred.ripeT = Math.max(0, pred.ripeT - 2);
   G.fx.shards(prey.x, prey.y, SPECIES[prey.si].c, 10, 140);
   G.fx.text(pred.x, pred.y - pred.r - 10, 'CHOMP!', '#ffffff', 15, 0.8);
-  addScore(15);
+  addScore(15); G.stats.devour++;
   sfx('chomp');
   hint('eat', 'Big bugs eat smaller ones!', 'Spiders hunt anything their size');
 }
@@ -352,17 +418,29 @@ function levelClear() {
   G.state = 'clear'; G.clearT = 0; G.dangler = null;
   if (G.drag && G.drag.bug) G.drag.bug.held = false;
   G.drag = null;
+  if (G.power) G.power.armed = false;
   G.leftover = G.supply;
   G.bonus = G.supply * 300;
   addScore(G.bonus);
+  G.objMet = objDone(G, G.objective);
+  G.saveMet = G.leftover >= saveNeed(G.cfg);
+  G.starsWon = 1 + (G.saveMet ? 1 : 0) + (G.objMet ? 1 : 0);
   G.bugs.filter(b => !b.dead).forEach((b, i) => {
     b.primed = true; b.held = false;
     G.pending.push({ bug: b, t: 0.35 + i * 0.16, depth: 0, originSi: b.si });
   });
+  // leftover pods go off as fireworks, leftover nectar sparkles away
+  let k = G.bugs.length;
+  for (const it of G.items) {
+    if (it.dead || it.armed) continue;
+    if (it.type === 'pod') { it.armed = true; G.pending.push({ item: it, t: 0.45 + (k++) * 0.16, depth: 0, originSi: -1 }); }
+    else { it.dead = true; G.fx.sparks(it.x, it.y, NECTAR_COLOR, 18, 120); }
+  }
   sfx('clear');
-  G.slowT = 0.9; G.flash.a = 0.55; G.flash.c = '#ffffff';
+  G.slowT = 0.9; G.flash.a = 0.55 * fxScale(); G.flash.c = '#ffffff';
   G.fx.confetti(W() * 0.2, H() * 0.55, 50); G.fx.confetti(W() * 0.8, H() * 0.55, 50);
   showBanner('Cleared!', `${G.cfg.theme.name} is sparkling`);
+  Music.setIntensity(0);
 }
 
 function levelFail() {
@@ -377,7 +455,24 @@ function update(dt) {
   G.time += dt;
   const live = G.state === 'play' || G.state === 'demo';
 
-  if (live) {
+  if (G.introT < 1) { G.introT = Math.min(1, G.introT + dt * 1.6); T.alpha = G.introT; }
+  if (G.hive) G.hive.update(dt);
+  for (const bm of G.bombs) {
+    bm.vy += GRAV * 1.4 * dt; bm.y += bm.vy * dt;
+    if (bm.y >= bm.ty) {
+      bm.dead = true;
+      const cleared = explode(bm.x, bm.ty, 86, 0, -1);
+      const cm = bumpCombo(), pts = Math.round((100 + cleared * 2) * cm);
+      addScore(pts);
+      G.fx.burst(bm.x, bm.ty, 100, '#ff7a3d'); G.fx.sparks(bm.x, bm.ty, '#ffb03a', 40, 300);
+      G.fx.clods(bm.x, bm.ty, [T.theme.soil[0], T.theme.pebble], 20, 360); G.fx.ring(bm.x, bm.ty, 86, '#ff7a3d', 0.5);
+      G.fx.text(bm.x, bm.ty - 12, '+' + pts, '#ffb03a', 18);
+      juice(bm.x, bm.ty, 86, '#ff7a3d', 1); sfx('boom');
+    } else G.fx.trail(bm.x, bm.y, '#ff7a3d', 6);
+  }
+  G.bombs = G.bombs.filter(b => !b.dead);
+
+  if (live && G.introT >= 1) {
     if (!G.dangler && G.supply > 0) { G.danglerCD -= dt; if (G.danglerCD <= 0) newDangler(); }
     const d = G.dangler;
     if (d) {
@@ -419,7 +514,7 @@ function update(dt) {
         b.mass = Math.min(b.sp.max, b.mass + 18); b.squash = 1; b.flash = 1;
         G.fx.sparks(it.x, it.y, NECTAR_COLOR, 22, 140); G.fx.ring(b.x, b.y, b.r * 2.5, NECTAR_COLOR, 0.4);
         G.fx.text(b.x, b.y - b.r - 12, 'NECTAR!', NECTAR_COLOR, 16);
-        addScore(40); sfx('sip');
+        addScore(40); sfx('sip'); G.stats.nectarFed++;
         break;
       }
     }
@@ -428,7 +523,10 @@ function update(dt) {
   // trails, ripe beacons, ambient motes
   for (const b of G.bugs) {
     if (b.dead) continue;
-    if (b.state === 'air' && b.vx * b.vx + b.vy * b.vy > 250 * 250) { const rp = b.rearPos(); G.fx.trail(rp.x, rp.y, SPECIES[b.si].c, rp.r * 0.7); }
+    if (b.state === 'air' && b.vx * b.vx + b.vy * b.vy > 250 * 250) {
+      const rp = b.rearPos(), rb = isUnlocked('rainbow') && !G.demo;
+      G.fx.trail(rp.x, rp.y, rb ? `hsl(${(G.time * 600) % 360},100%,60%)` : SPECIES[b.si].c, rp.r * 0.7);
+    }
     if (b.ripe && !b.primed) {
       b.beaconT = (b.beaconT || 0) - dt;
       if (b.beaconT <= 0) { b.beaconT = 1.1; const rp = b.rearPos(); G.fx.ring(rp.x, rp.y, rp.r * 3, SPECIES[b.si].c, 0.7); }
@@ -442,7 +540,7 @@ function update(dt) {
 
   if (G.state === 'demo') {
     for (const b of G.bugs) if (b.ripe && b.ripeT > 1.1 && !b.primed) bust(b);
-    if (T.progress() > 0.7 || (G.supply === 0 && G.bugs.length === 0)) startDemo();
+    if (T.progress() > 0.7 || (G.supply === 0 && G.bugs.length === 0) || G.time > 90) startDemo();
   } else if (G.state === 'play') {
     const prog = T.progress();
     const mt = [0.25, 0.5, 0.75], ml = ['NICE!', 'HALFWAY!', 'ALMOST THERE!'];
@@ -451,7 +549,7 @@ function update(dt) {
       G.fx.confetti(W() / 2, G.hudBottom + 10, 26, 0.6);
       sfx('milestone'); G.milestone++;
     }
-    if (prog >= G.cfg.goal) levelClear();
+    if (prog >= G.cfg.goal && (!G.hive || G.hive.dead)) levelClear();
     else if (G.supply === 0 && !G.dangler && G.bugs.length === 0 && G.pending.length === 0) {
       G.endT += dt; if (G.endT > 1.2) levelFail();
     } else G.endT = 0;
@@ -485,13 +583,22 @@ function render() {
   ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * ox, DPR * oy);
   T.drawBg(ctx);
   T.drawFg(ctx);
+  ctx.globalAlpha = T.alpha;
   for (const it of G.items) it.draw(ctx);
+  if (G.hive && !G.hive.dead) G.hive.draw(ctx);
+  ctx.globalAlpha = 1;
   if (G.state === 'play') drawChainLinks();
   const list = G.bugs.slice().sort((a, b) => a.mass - b.mass);
   for (const b of list) b.draw(ctx, G);
   drawDangler();
+  for (const bm of G.bombs) {
+    ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.arc(bm.x, bm.y, 9, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ff7a3d'; ctx.beginPath(); ctx.arc(bm.x + 3, bm.y - 7, 3 + Math.random() * 2, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,122,61,0.5)'; ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.arc(bm.x, bm.ty, 86, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  }
   G.fx.draw(ctx);
-  if (G.state === 'play') { drawBlastPreview(); drawDropAim(); }
+  if (G.state === 'play') { drawBlastPreview(); drawDropAim(); drawPowerAim(); }
   drawAim();
   // screen-space overlays
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -516,22 +623,25 @@ function drawChainLinks() {
   if (!ripe.length) return;
   ctx.save();
   ctx.setLineDash([4, 6]); ctx.lineDashOffset = -G.time * 30; ctx.lineWidth = 2;
+  const a1 = 0.35 + Math.sin(G.time * 6) * 0.15;
+  const reaches = (shape, x, y, r) => shape.some(c => Math.hypot(x - c.x, y - c.y) < c.R + r);
   for (const a of ripe) {
-    const ra = a.rearPos(), R = blastR(a);
+    const sa = blastShape(a), ra = sa[0];
     for (const b of ripe) {
-      if (b.id <= a.id) continue;
-      const rb = b.rearPos(), d = Math.hypot(rb.x - ra.x, rb.y - ra.y);
-      if (d < Math.max(R, blastR(b)) + b.r * 0.5) {
-        ctx.strokeStyle = rgba(SPECIES[a.si].c, 0.35 + Math.sin(G.time * 6) * 0.15);
-        ctx.beginPath(); ctx.moveTo(ra.x, ra.y); ctx.lineTo(rb.x, rb.y); ctx.stroke();
-      }
+      if (b === a) continue;
+      const rb = b.rearPos();
+      if (!reaches(sa, rb.x, rb.y, b.r * 0.5) && !reaches(sa, b.x, b.y, b.r * 0.5)) continue;
+      ctx.strokeStyle = rgba(SPECIES[a.si].c, a1);
+      ctx.beginPath(); ctx.moveTo(ra.x, ra.y); ctx.lineTo(rb.x, rb.y); ctx.stroke();
     }
     for (const it of G.items) {
-      if (it.type !== 'pod' || it.dead) continue;
-      if (Math.hypot(it.x - ra.x, it.y - ra.y) < R + it.r) {
-        ctx.strokeStyle = rgba(POD_COLOR, 0.35 + Math.sin(G.time * 6) * 0.15);
-        ctx.beginPath(); ctx.moveTo(ra.x, ra.y); ctx.lineTo(it.x, it.y); ctx.stroke();
-      }
+      if (it.type !== 'pod' || it.dead || !reaches(sa, it.x, it.y, it.r)) continue;
+      ctx.strokeStyle = rgba(POD_COLOR, a1);
+      ctx.beginPath(); ctx.moveTo(ra.x, ra.y); ctx.lineTo(it.x, it.y); ctx.stroke();
+    }
+    if (G.hive && !G.hive.dead && reaches(sa, G.hive.x, G.hive.y, G.hive.r)) {
+      ctx.strokeStyle = `rgba(255,181,46,${a1})`;
+      ctx.beginPath(); ctx.moveTo(ra.x, ra.y); ctx.lineTo(G.hive.x, G.hive.y); ctx.stroke();
     }
   }
   ctx.restore();
@@ -541,41 +651,46 @@ function drawChainLinks() {
 let predMark = null;
 function predictChain(b) {
   const nodes = [], seenB = new Set([b]), seenI = new Set();
-  const rp0 = b.rearPos();
-  const q = [{ x: rp0.x, y: rp0.y, R: blastR(b), c: SPECIES[b.si].c, from: null }];
+  const q = [{ shape: blastShape(b), c: SPECIES[b.si].c, from: null, bug: b }];
+  let hiveHits = 0, ripens = [];
+  const hitBy = (shape, x, y, r) => shape.some(c => Math.hypot(x - c.x, y - c.y) < c.R + r);
   while (q.length) {
     const n = q.shift(); nodes.push(n);
+    if (G.hive && !G.hive.dead && hitBy(n.shape, G.hive.x, G.hive.y, G.hive.r)) hiveHits++;
     for (const o of G.bugs) {
       if (seenB.has(o) || o.dead || !o.ripe || o.primed) continue;
       const rp = o.rearPos();
-      if (Math.min(Math.hypot(o.x - n.x, o.y - n.y), Math.hypot(rp.x - n.x, rp.y - n.y)) < n.R + o.r * 0.5) {
-        seenB.add(o); q.push({ x: rp.x, y: rp.y, R: blastR(o), c: SPECIES[o.si].c, from: n });
+      if (n.shape.some(c => Math.min(Math.hypot(o.x - c.x, o.y - c.y), Math.hypot(rp.x - c.x, rp.y - c.y)) < c.R + o.r * 0.5)) {
+        seenB.add(o); q.push({ shape: blastShape(o), c: SPECIES[o.si].c, from: n, bug: o });
       }
     }
     for (const it of G.items) {
       if (seenI.has(it) || it.dead || it.type !== 'pod') continue;
-      if (Math.hypot(it.x - n.x, it.y - n.y) < n.R + it.r) { seenI.add(it); q.push({ x: it.x, y: it.y, R: POD_BLAST, c: POD_COLOR, from: n }); }
+      if (hitBy(n.shape, it.x, it.y, it.r)) { seenI.add(it); q.push({ shape: [{ x: it.x, y: it.y, R: POD_BLAST }], c: POD_COLOR, from: n }); }
+    }
+    if (n.bug && n.bug.sp.id === 'moth') {
+      const c0 = n.shape[0], DR = c0.R * 1.4 / 1;
+      for (const o of G.bugs) if (!o.ripe && !o.dead && o !== n.bug && Math.hypot(o.x - c0.x, o.y - c0.y) < blastR(n.bug) * 1.4) ripens.push(o);
     }
   }
-  // exact share of the garden this would clear
   const T = G.terrain;
   if (!predMark || predMark.length !== T.cells.length) predMark = new Uint8Array(T.cells.length);
   const touched = []; let cells = 0;
-  for (const n of nodes) {
-    const x0 = Math.max(0, Math.floor((n.x - n.R) / CELL)), x1 = Math.min(T.gw - 1, Math.floor((n.x + n.R) / CELL));
-    const y0 = Math.max(0, Math.floor((n.y - n.R) / CELL)), y1 = Math.min(T.gh - 1, Math.floor((n.y + n.R) / CELL));
-    const r2 = n.R * n.R;
+  for (const n of nodes) for (const c of n.shape) {
+    const x0 = Math.max(0, Math.floor((c.x - c.R) / CELL)), x1 = Math.min(T.gw - 1, Math.floor((c.x + c.R) / CELL));
+    const y0 = Math.max(0, Math.floor((c.y - c.R) / CELL)), y1 = Math.min(T.gh - 1, Math.floor((c.y + c.R) / CELL));
+    const r2 = c.R * c.R;
     for (let cy = y0; cy <= y1; cy++) {
-      const dy = (cy + 0.5) * CELL - n.y;
+      const dy = (cy + 0.5) * CELL - c.y;
       for (let cx = x0; cx <= x1; cx++) {
-        const dx = (cx + 0.5) * CELL - n.x, i = cy * T.gw + cx;
-        if (dx * dx + dy * dy > r2 || predMark[i] || !T.cells[i]) continue;
+        const dx = (cx + 0.5) * CELL - c.x, i = cy * T.gw + cx, t = T.cells[i];
+        if (dx * dx + dy * dy > r2 || predMark[i] || !t || t > 3) continue;
         predMark[i] = 1; touched.push(i); cells++;
       }
     }
   }
   for (const i of touched) predMark[i] = 0;
-  return { nodes, pct: (cells / T.total) * 100 };
+  return { nodes, pct: (cells / T.total) * 100, hiveHits: Math.min(hiveHits, 99), ripens };
 }
 
 function drawBlastPreview() {
@@ -583,38 +698,64 @@ function drawBlastPreview() {
   const pr = predictChain(d.bug);
   ctx.save();
   for (const n of pr.nodes) {
-    ctx.fillStyle = rgba(n.c, 0.1); ctx.beginPath(); ctx.arc(n.x, n.y, n.R, 0, TAU); ctx.fill();
-    ctx.setLineDash([7, 6]); ctx.lineDashOffset = -G.time * 40;
-    ctx.strokeStyle = rgba(n.c, 0.85); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(n.x, n.y, n.R, 0, TAU); ctx.stroke();
+    for (const c of n.shape) {
+      ctx.fillStyle = rgba(n.c, 0.1); ctx.beginPath(); ctx.arc(c.x, c.y, c.R, 0, TAU); ctx.fill();
+      ctx.setLineDash([7, 6]); ctx.lineDashOffset = -G.time * 40;
+      ctx.strokeStyle = rgba(n.c, 0.85); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.R, 0, TAU); ctx.stroke();
+    }
     if (n.from) {
       ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(n.from.x, n.from.y); ctx.lineTo(n.x, n.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(n.from.shape[0].x, n.from.shape[0].y); ctx.lineTo(n.shape[0].x, n.shape[0].y); ctx.stroke();
     }
   }
   ctx.setLineDash([]);
-  // knock-back markers on bugs that would get blown away
   ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
   for (const o of G.bugs) {
     if (o === d.bug || o.dead || o.ripe) continue;
-    for (const n of pr.nodes) {
-      const dist = Math.hypot(o.x - n.x, o.y - n.y);
-      if (dist < n.R + o.r * 0.5) {
-        const a = Math.atan2(o.y - n.y, o.x - n.x), ex = o.x + Math.cos(a) * 22, ey = o.y + Math.sin(a) * 22;
+    outer: for (const n of pr.nodes) for (const c of n.shape) {
+      const dist = Math.hypot(o.x - c.x, o.y - c.y);
+      if (dist < c.R + o.r * 0.5) {
+        const a = Math.atan2(o.y - c.y, o.x - c.x), ex = o.x + Math.cos(a) * 22, ey = o.y + Math.sin(a) * 22;
         ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(ex, ey);
         ctx.lineTo(ex - Math.cos(a - 0.5) * 7, ey - Math.sin(a - 0.5) * 7); ctx.moveTo(ex, ey);
         ctx.lineTo(ex - Math.cos(a + 0.5) * 7, ey - Math.sin(a + 0.5) * 7); ctx.stroke();
-        break;
+        break outer;
       }
     }
   }
-  const n0 = pr.nodes[0];
-  const label = `+${pr.pct.toFixed(1)}%` + (pr.nodes.length > 1 ? `  ×${pr.nodes.length}` : '');
+  for (const o of pr.ripens) {
+    ctx.strokeStyle = 'rgba(200,212,255,0.9)'; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.arc(o.x, o.y, o.r + 8, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const n0 = pr.nodes[0].shape[0];
+  let label = `+${pr.pct.toFixed(1)}%` + (pr.nodes.length > 1 ? `  ×${pr.nodes.length}` : '');
+  if (pr.hiveHits) label += '  ⬢';
   ctx.font = '900 16px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const ly = Math.max(G.hudBottom + 20, n0.y - n0.R - 14);
   ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(10,5,20,0.8)'; ctx.strokeText(label, n0.x, ly);
   ctx.fillStyle = '#fff'; ctx.fillText(label, n0.x, ly);
+  ctx.restore();
+}
+
+function drawPowerAim() {
+  const pw = G.power; if (!pw || !pw.armed) return;
+  const P = POWERS[pw.id];
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, 0, W(), H());
+  if (P.target === 'bug') {
+    for (const b of G.bugs) {
+      if (b.dead || b.ripe) continue;
+      ctx.strokeStyle = rgba(P.color, 0.6 + Math.sin(G.time * 8) * 0.3); ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 10, 0, TAU); ctx.stroke();
+    }
+  }
+  const d = G.drag;
+  if (d && !d.bug && P.target === 'any') {
+    ctx.strokeStyle = P.color; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -G.time * 40;
+    ctx.beginPath(); ctx.arc(d.x, d.y, pw.id === 'bomb' ? 86 : 14, 0, TAU); ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -717,7 +858,9 @@ canvas.addEventListener('pointerdown', e => {
   Sfx.unlock();
   if (G.state !== 'play' || G.drag) return;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
-  const p = toWorld(e), b = pickBug(p.x, p.y);
+  const p = toWorld(e);
+  if (G.power && G.power.armed) { G.drag = { id: e.pointerId, power: true, bug: null, sx: p.x, sy: p.y, x: p.x, y: p.y, moved: false }; return; }
+  const b = pickBug(p.x, p.y);
   G.drag = { id: e.pointerId, bug: b, sx: p.x, sy: p.y, x: p.x, y: p.y, moved: false, dropAim: !b && !!G.dangler };
   if (b) { b.held = true; if (b.ripe) sfx('arm'); }
 });
@@ -731,6 +874,7 @@ function endDrag(e, cancel) {
   G.drag = null;
   Sfx.unlock();
   if (G.state !== 'play') { if (d.bug) d.bug.held = false; return; }
+  if (d.power) { if (!cancel) usePower(d.x, d.y); return; }
   const b = d.bug;
   if (b) {
     b.held = false;
@@ -746,6 +890,33 @@ function endDrag(e, cancel) {
     else if (!d.moved) G.fx.sparks(d.x, d.y, '#ffffff', 4, 40);
   }
 }
+function usePower(x, y) {
+  const pw = G.power; if (!pw || !pw.armed) return;
+  const T = G.terrain;
+  if (pw.id === 'spark') {
+    let best = null, bd = 60;
+    for (const b of G.bugs) { if (b.dead || b.ripe) continue; const d = Math.hypot(b.x - x, b.y - y); if (d < bd) { bd = d; best = b; } }
+    if (!best) { G.fx.text(x, y - 10, 'Tap a bug', '#fff27a', 14, 0.8); return; }
+    best.mass = Math.min(best.sp.max, Math.max(best.mass, best.ripeAt(G) + 2)); best.flash = 1;
+    G.fx.lightning = { x: best.x, y: best.y, t: 0.25 };
+    G.fx.burst(best.x, best.y, 60, '#fff27a'); G.fx.sparks(best.x, best.y, '#fff27a', 30, 220);
+    juice(best.x, best.y, 50, '#fff27a', 0); sfx('zap');
+  } else if (pw.id === 'bomb') {
+    G.bombs.push({ x, y: danglerY() - 20, vy: 200, ty: y });
+    sfx('whistle');
+  } else if (pw.id === 'lure') {
+    const it = new Item('nectar', x, y); G.items.push(it); G.stats.nectarTotal++;
+    G.fx.sparks(x, y, NECTAR_COLOR, 20, 120); G.fx.ring(x, y, 40, NECTAR_COLOR, 0.4); sfx('sip');
+  }
+  pw.charge = 0; pw.armed = false;
+}
+function togglePower() {
+  const pw = G.power; if (!pw || G.state !== 'play') return;
+  if (pw.charge < 1) { UI.power.classList.remove('nope'); void UI.power.offsetWidth; UI.power.classList.add('nope'); return; }
+  pw.armed = !pw.armed;
+  if (pw.armed) showBanner(POWERS[pw.id].name, POWERS[pw.id].tip, 1600, true);
+  sfx('arm');
+}
 canvas.addEventListener('pointerup', e => endDrag(e, false));
 canvas.addEventListener('pointercancel', e => endDrag(e, true));
 document.addEventListener('gesturestart', e => e.preventDefault());
@@ -757,10 +928,13 @@ function setText(el, key, v) { if (hudCache[key] !== v) { hudCache[key] = v; el.
 function updateHud() {
   if (!G.terrain || G.demo) return;
   const prog = G.terrain.progress(), goal = G.cfg.goal;
-  setText(UI.lvl, 'lvl', String(G.level));
-  setText(UI.score, 'score', G.score.toLocaleString());
+  setText(UI.lvl, 'lvl', G.daily ? '★' : String(G.level));
+  // rolling score
+  G.shownScore += Math.ceil((G.score - G.shownScore) * 0.18);
+  if (G.score - G.shownScore < 3) G.shownScore = G.score;
+  setText(UI.score, 'score', G.shownScore.toLocaleString());
   setText(UI.supply, 'sup', String(G.supply));
-  setText(UI.ptext, 'pt', `${Math.floor(prog * 100)}% / ${Math.round(goal * 100)}%`);
+  setText(UI.ptext, 'pt', `${Math.floor(prog * 100)}% / ${Math.round(goal * 100)}%` + (G.hive && !G.hive.dead ? ' ⬢' : ''));
   const w = Math.min(100, (prog / goal) * 100).toFixed(1) + '%';
   if (hudCache.w !== w) { hudCache.w = w; UI.fill.style.width = w; }
   const showCombo = G.combo >= 2 && G.comboT > 0 && G.state === 'play';
@@ -774,6 +948,24 @@ function updateHud() {
   hudCache.lastScore = G.score;
   const low = G.supply <= 2 && G.state === 'play';
   if (hudCache.low !== low) { hudCache.low = low; UI.supply.parentElement.classList.toggle('low', low); }
+  // star goal chip
+  if (G.objective) {
+    const o = G.objective, done = objDone(G, o), failed = OBJECTIVES[o.id].failable && !done;
+    setText(UI.objText, 'obj', objText(o));
+    const st = failed ? 'fail' : (OBJECTIVES[o.id].failable ? '' : done ? 'done' : '');
+    if (hudCache.objSt !== st) { hudCache.objSt = st; UI.obj.className = 'obj ' + st; }
+  }
+  // power button
+  const pw = G.power;
+  const showP = !!pw && (G.state === 'play' || G.state === 'paused');
+  if (hudCache.showP !== showP) { hudCache.showP = showP; UI.power.style.display = showP ? '' : 'none'; }
+  if (showP) {
+    setText(UI.powerIcon, 'picon', POWERS[pw.id].icon);
+    UI.power.style.setProperty('--p', (pw.charge * 100).toFixed(1) + '%');
+    UI.power.style.setProperty('--pc', POWERS[pw.id].color);
+    UI.power.classList.toggle('ready', pw.charge >= 1);
+    UI.power.classList.toggle('armed', pw.armed);
+  }
 }
 
 let bannerTimer = 0;
@@ -786,63 +978,96 @@ function showBanner(title, sub, ms = 2200, small = false) {
 }
 function hint(key, title, sub) {
   if (G.demo || save.hints[key]) return;
-  save.hints[key] = 1; Store.set('gb.save', save);
+  save.hints[key] = 1; persist();
   showBanner(title, sub, 2800, true);
 }
 
 function show(el) { el.classList.add('show'); }
 function hide(el) { el.classList.remove('show'); }
+function hideAll() { for (const el of [UI.menu, UI.how, UI.pause, UI.result, UI.levels]) hide(el); }
 
 function refreshMenu() {
   UI.btnPlay.textContent = save.level > 1 ? `Continue · Level ${save.level}` : 'Play';
-  UI.btnNew.style.display = save.level > 1 ? '' : 'none';
-  UI.menuBest.textContent = save.best > 0 ? `Best score ${save.best.toLocaleString()}` : '';
+  const ts = totalStars();
+  UI.menuBest.textContent = (save.best > 0 ? `Best ${save.best.toLocaleString()}` : '') + (ts ? `  ·  ★ ${ts}` : '');
+  refreshSettings();
+}
+function refreshSettings() {
+  for (const el of document.querySelectorAll('.setSound')) el.textContent = Sfx.muted ? 'Sound: Off' : 'Sound: On';
+  for (const el of document.querySelectorAll('.setMusic')) el.textContent = Music.on ? 'Music: On' : 'Music: Off';
+  for (const el of document.querySelectorAll('.setFx')) el.textContent = save.settings.fx === 'lite' ? 'Effects: Lite' : 'Effects: Full';
 }
 
 function goMenu() {
-  hide(UI.pause); hide(UI.result); hide(UI.how);
+  hideAll();
   UI.hud.classList.add('hidden');
   refreshMenu(); show(UI.menu);
   startDemo();
 }
+function openLevels() {
+  hideAll(); selWorld = worldOf(save.level); renderLevelSelect(); show(UI.levels);
+}
 
-function beginRun(level) {
-  Sfx.unlock();
-  hide(UI.menu); hide(UI.result);
+function beginRun(level, daily = false) {
+  Sfx.unlock(); Music.start();
+  hideAll();
   UI.hud.classList.remove('hidden');
   G.score = 0;
-  requestAnimationFrame(() => startLevel(level));
+  requestAnimationFrame(() => startLevel(level, false, daily));
 }
 
 function showResult(win) {
   G.resultShown = true;
   const goal = G.cfg.goal, prog = G.terrain.progress();
+  UI.resUnlocks.innerHTML = '';
+  const row = (ok, label) => `<div class="crit ${ok ? 'ok' : ''}"><span>${ok ? '★' : '☆'}</span>${label}</div>`;
   if (win) {
-    const ratio = G.leftover / G.cfg.supply;
-    const stars = ratio >= 0.3 ? 3 : ratio >= 0.12 ? 2 : 1;
-    UI.resTitle.textContent = 'Garden Cleared!';
+    const stars = G.starsWon;
+    UI.resTitle.textContent = G.daily ? 'Daily Garden Cleared!' : G.cfg.hive ? 'Hive Destroyed!' : 'Garden Cleared!';
     UI.resStars.innerHTML = [1, 2, 3].map(i => `<span class="${i <= stars ? 'on' : ''}">★</span>`).join('');
     UI.resStats.innerHTML =
+      row(true, 'Cleared the garden') +
+      row(G.saveMet, `Saved ${saveNeed(G.cfg)}+ bugs <em>(${G.leftover})</em>`) +
+      row(G.objMet, objText(G.objective)) +
       `<div><span>Level score</span><b>${(G.levelScore - G.bonus).toLocaleString()}</b></div>` +
       `<div><span>Unused bugs ×${G.leftover}</span><b>+${G.bonus.toLocaleString()}</b></div>` +
-      `<div><span>Best chain</span><b>${G.chainBest > 1 ? '×' + G.chainBest : '—'}</b></div>` +
-      `<div><span>Best combo</span><b>${G.comboBest > 1 ? G.comboBest + ' in a row' : '—'}</b></div>` +
+      `<div><span>Best chain · combo</span><b>${G.chainBest > 1 ? '×' + G.chainBest : '—'} · ${G.comboBest > 1 ? G.comboBest : '—'}</b></div>` +
       `<div class="total"><span>Total</span><b>${G.score.toLocaleString()}</b></div>`;
-    UI.btnNext.textContent = `Next · Level ${G.level + 1}`;
-    UI.btnNext.onclick = () => { hide(UI.result); startLevel(G.level + 1); };
-    save.level = Math.max(save.level, G.level + 1);
+    if (G.daily) {
+      const today = todayKey();
+      if (save.daily.date !== today) save.daily = { date: today, best: 0 };
+      const isBest = G.score > save.daily.best;
+      save.daily.best = Math.max(save.daily.best, G.score);
+      UI.resStats.innerHTML += `<div><span>Daily best</span><b>${save.daily.best.toLocaleString()}${isBest ? ' NEW!' : ''}</b></div>`;
+      UI.btnNext.textContent = 'Play Again';
+      UI.btnNext.onclick = () => beginRun(dailyLevelNumber(), true);
+    } else {
+      const before = totalStars();
+      save.stars[G.level] = Math.max(save.stars[G.level] || 0, stars);
+      save.level = Math.max(save.level, G.level + 1);
+      const after = totalStars();
+      const fresh = UNLOCKS.filter(u => before < u.stars && after >= u.stars && !save.seen[u.id]);
+      const newSp = SPECIES_FROM.map((f, i) => i).filter(i => SPECIES_FROM[i] === G.level + 1);
+      const items = fresh.map(u => { save.seen[u.id] = 1; return `<div class="unlock"><b>${u.kind} unlocked: ${u.name}</b><span>${u.desc}</span></div>`; });
+      for (const i of newSp) items.push(`<div class="unlock bug" style="--c:${SPECIES[i].c}"><b>New bug ahead: ${SPECIES[i].name}</b><span>${SPECIES[i].blurb}</span></div>`);
+      if (isHive(G.level) && G.level / WORLD_SIZE < WORLD_COUNT) items.push(`<div class="unlock"><b>World ${worldOf(G.level) + 1} opened: ${themeFor(G.level + 1).name}</b><span>A new biome to clear.</span></div>`);
+      if (items.length) { UI.resUnlocks.innerHTML = items.join(''); setTimeout(() => sfx('unlockJingle'), 700); }
+      if (fresh.some(u => u.kind === 'Power') && !save.power) save.power = fresh.find(u => u.kind === 'Power').id;
+      UI.btnNext.textContent = `Next · Level ${G.level + 1}`;
+      UI.btnNext.onclick = () => { hide(UI.result); startLevel(G.level + 1); };
+    }
   } else {
     UI.resTitle.textContent = 'Out of Bugs!';
     UI.resStars.innerHTML = '';
     UI.resStats.innerHTML =
       `<div><span>Cleared</span><b>${Math.floor(prog * 100)}%</b></div>` +
-      `<div><span>Needed</span><b>${Math.round(goal * 100)}%</b></div>` +
-      `<div class="tip">Tip: let bugs grow bigger and chain busts together.</div>`;
+      `<div><span>Needed</span><b>${Math.round(goal * 100)}%${G.hive && !G.hive.dead ? ' + hive' : ''}</b></div>` +
+      `<div class="tip">Tip: hold a glowing bug to preview its blast, and line up chains before you bust.</div>`;
     UI.btnNext.textContent = 'Retry';
-    UI.btnNext.onclick = () => { hide(UI.result); G.score = G.runStart; startLevel(G.level); };
+    UI.btnNext.onclick = () => { hide(UI.result); G.score = G.runStart; startLevel(G.level, false, G.daily); };
   }
   save.best = Math.max(save.best, G.score);
-  Store.set('gb.save', save);
+  persist();
   show(UI.result);
 }
 
@@ -851,20 +1076,32 @@ function pauseGame() {
   G.state = 'paused';
   if (G.drag && G.drag.bug) G.drag.bug.held = false;
   G.drag = null;
-  UI.btnSound.textContent = Sfx.muted ? 'Sound: Off' : 'Sound: On';
+  if (G.power) G.power.armed = false;
+  refreshSettings();
+  const o = G.objective;
+  UI.pauseObj.innerHTML = o ? `<div class="crit">☆ Clear ${Math.round(G.cfg.goal * 100)}%${G.cfg.hive ? ' and break the hive' : ''}</div>` +
+    `<div class="crit">☆ Finish with ${saveNeed(G.cfg)}+ bugs left</div>` +
+    `<div class="crit ${objDone(G, o) && !OBJECTIVES[o.id].failable ? 'ok' : ''}">${objDone(G, o) && !OBJECTIVES[o.id].failable ? '★' : '☆'} ${objText(o)}</div>` : '';
   show(UI.pause);
 }
 
 UI.btnPlay.onclick = () => beginRun(save.level);
-UI.btnNew.onclick = () => { save.level = 1; Store.set('gb.save', save); beginRun(1); };
-UI.btnHow.onclick = () => { hide(UI.menu); show(UI.how); };
-UI.btnHowBack.onclick = () => { hide(UI.how); show(UI.menu); };
+UI.btnLevels.onclick = () => { Sfx.unlock(); Music.start(); openLevels(); };
+$('lsBack').onclick = () => { hideAll(); show(UI.menu); };
+$('lsPrev').onclick = () => { selWorld--; renderLevelSelect(); };
+$('lsNext').onclick = () => { selWorld++; renderLevelSelect(); };
+$('btnDaily').onclick = () => { if (isUnlocked('daily')) beginRun(dailyLevelNumber(), true); };
+UI.btnHow.onclick = () => { renderDex(); hideAll(); show(UI.how); };
+UI.btnHowBack.onclick = () => { hideAll(); show(UI.menu); };
 UI.btnPause.onclick = pauseGame;
+UI.power.onclick = togglePower;
 UI.btnResume.onclick = () => { hide(UI.pause); G.state = 'play'; };
-UI.btnRestart.onclick = () => { hide(UI.pause); G.score = G.runStart; startLevel(G.level); };
-UI.btnSound.onclick = () => { Sfx.unlock(); const m = Sfx.toggle(); UI.btnSound.textContent = m ? 'Sound: Off' : 'Sound: On'; };
+UI.btnRestart.onclick = () => { hide(UI.pause); G.score = G.runStart; startLevel(G.level, false, G.daily); };
 UI.btnQuit.onclick = goMenu;
-UI.btnResMenu.onclick = goMenu;
+UI.btnResMenu.onclick = () => { if (G.daily) goMenu(); else { goMenu(); openLevels(); } };
+for (const el of document.querySelectorAll('.setSound')) el.onclick = () => { Sfx.unlock(); Sfx.toggle(); refreshSettings(); };
+for (const el of document.querySelectorAll('.setMusic')) el.onclick = () => { Sfx.unlock(); Music.start(); Music.toggle(); refreshSettings(); };
+for (const el of document.querySelectorAll('.setFx')) el.onclick = () => { save.settings.fx = save.settings.fx === 'lite' ? 'full' : 'lite'; persist(); refreshSettings(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
 // ---------- boot ----------

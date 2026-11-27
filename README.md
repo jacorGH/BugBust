@@ -12,6 +12,21 @@ A mobile-first puzzle-bust web game. Bugs drop into a garden and tunnel through 
 - Ready bugs **fly away** when their countdown ring runs out.
 - Unused bugs at the end are bonus points and earn stars.
 
+## Progression
+- **6 worlds × 5 levels** (Spring Meadow, Autumn Floor, Mossy Swamp, Twilight Garden, Frost Hollow, Desert Bloom), then endless remixed worlds.
+- **Level select** with stars per level. Pick any unlocked level and replay for more stars.
+- **3 stars per level:** clear the goal %, finish with enough bugs left, and complete the level's **★ goal** (shown under the score). Goals include chains, combos, popping every spore pod, feeding all the nectar, merges, bugs eating bugs, busting a giant bug, and not letting any glowing bug fly away.
+- **Hive levels** end every world: a honeycomb rock with HP that only blasts can crack. Every hit gives you a bonus bug.
+- **New bugs by world:** Bombardier (World 2), Queen Ant (World 3), Dust Moth (World 4).
+- **Star unlocks:**
+  - ★6 Spark power: make any bug glow instantly.
+  - ★15 Daily Garden: a new seeded garden every day, with your daily best.
+  - ★24 Seed Bomb power: drop a bomb anywhere.
+  - ★36 Nectar Lure power: plant nectar to steer bugs.
+  - ★50 Rainbow Trails.
+  - ★70 Golden Bursts.
+- **Powers** charge up as you bust (button bottom-left). Pick which one to bring on the Levels screen.
+
 ## Tactics
 - **Hold a glowing bug** to preview its blast: the radius, every bug and spore pod it will set off (with links showing the chain order), bugs that will get knocked away, and the exact % of the garden it will clear. Release to bust, or slide off to fling instead.
 - **Hold and slide on empty space** to aim the next drop. A guide shows where it will land.
@@ -32,11 +47,17 @@ Freeze frames and a zoom punch on big busts, color flashes, light bursts with ra
 | Rhino Beetle | Level 2 | Slow, armored (hard to eat). Chews wood at any size, rock when big. |
 | Firefly | Level 3 | Flies, never falls, crosses gaps. |
 | Glow Spider | Level 4 | Hunter. Chases and pounces on other bugs up to its own size. |
+| Bombardier | Level 6 | Its bust sprays a long line out of its rear. Aim it by flinging it. Chews wood. |
+| Queen Ant | Level 11 | Slow and huge. Bursts into three new ants. |
+| Dust Moth | Level 16 | Flies. Its dust makes nearby bugs glow instantly, setting up chains. |
 
 ## Ground tiers
 - **Soft** (soil, leaves, berries, flowers, mushrooms): anyone can eat.
 - **Wood** (twigs, acorns, pinecones, bark, roots): big bugs, or beetles at any size.
 - **Rock** (pebbles, boulders): huge bugs or big beetles, or a bust.
+
+## Settings & audio
+Sound, Music and Effects (Full/Lite) toggles on the main menu and pause screen. Lite tones down shake, flashes, zoom and freeze frames. Background music is generated live and changes key per world; hi-hats join in during combos.
 
 ## Themes
 Levels cycle through Spring Meadow, Autumn Floor, Mossy Swamp, Twilight Garden, Frost Hollow and Desert Bloom. Each has its own soil and leaf colors and its own hidden scene to uncover (moonlit fields, sunset forest, swamp pond, aurora, snowy pines, desert night).
@@ -54,19 +75,20 @@ No build step, no dependencies. Plain HTML/CSS/JS, and all sounds are synthesize
 | `index.html` | Page, HUD and menus |
 | `css/style.css` | UI styling |
 | `js/util.js` | RNG, color helpers, localStorage wrapper |
-| `js/audio.js` | Synthesized sound effects |
+| `js/audio.js` | Synthesized sound effects and generative music |
 | `js/terrain.js` | Procedural garden art, 3 destructible tiers (soft/wood/rock), collision grid, per-theme reveal scenes |
 | `js/bug.js` | Species, sprites, glowing rear, tunnelling/flying/hunting AI |
-| `js/items.js` | Spore pods and nectar |
+| `js/items.js` | Spore pods, nectar, hive |
+| `js/meta.js` | Save data, worlds, level config, star goals, unlocks, powers, level select |
 | `js/fx.js` | Light bursts, glow shards, leaf confetti, rings, moths, floating text |
 | `js/game.js` | Levels, game loop, input (tap/drag), merging/eating, chains, win/lose, saving |
 
 ## Tuning knobs
-- `levelConfig()` in `js/game.js`: species per level, bug supply, goal %, wood/rock amounts, ripe and drop timers.
+- `levelConfig()` in `js/meta.js`: species per level, bug supply, goal %, wood/rock amounts, ripe and drop timers.
 - `SPECIES` in `js/bug.js`: each bug's speed, size cap, when it glows, blast size, bite size.
 - `chewLevel()` in `js/bug.js`: how big a bug must be to chew wood or rock.
 - `canEat()` in `js/game.js`: size ratios for one species eating another.
 - Blast size: `R = (b.r * 3.6 + 18) * b.sp.blast` in `bust()` in `js/game.js`.
 - `THEMES` in `js/terrain.js`: add new biome palettes (levels cycle through them).
 
-Progress (highest level, best score, seen tips, mute) is saved in `localStorage`.
+Progress (levels, stars, unlocks, equipped power, settings, daily best) is saved in `localStorage`.

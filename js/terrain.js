@@ -176,7 +176,27 @@ class Terrain {
     return { x: tx, y: ty };
   }
 
-  progress() { return 1 - (this.count[1] + this.count[2] + this.count[3]) / this.total; }
+  // reserve a circle as unbreakable (tier 4) for the hive; erase the art underneath
+  stampHive(x, y, r) {
+    const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(this.gw - 1, Math.floor((x + r) / CELL));
+    const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(this.gh - 1, Math.floor((y + r) / CELL));
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+      const dx = (cx + 0.5) * CELL - x, dy = (cy + 0.5) * CELL - y;
+      if (dx * dx + dy * dy > r * r) continue;
+      const i = cy * this.gw + cx, t = this.cells[i];
+      if (t >= 1 && t <= 3) { this.count[t]--; this.blocks[t][((cy / BLOCK) | 0) * this.bw + ((cx / BLOCK) | 0)]--; }
+      this.cells[i] = 4;
+    }
+    this._erase(x, y, r - 2, 3, 0);
+    this.total = Math.max(1, this.count[1] + this.count[2] + this.count[3]);
+  }
+  unstampHive(x, y, r) {
+    const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(this.gw - 1, Math.floor((x + r) / CELL));
+    const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(this.gh - 1, Math.floor((y + r) / CELL));
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const i = cy * this.gw + cx; if (this.cells[i] === 4) this.cells[i] = 0; }
+  }
+
+  progress() { return clamp(1 - (this.count[1] + this.count[2] + this.count[3]) / this.total, 0, 1); }
 
   // ---------- destruction ----------
   // clears cells of tier <= maxT in a circle; returns {n: cells, food: weighted}

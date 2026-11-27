@@ -1,7 +1,7 @@
 'use strict';
 // Particles, shockwave rings, floating text, moths, screen shake.
 class FX {
-  constructor() { this.p = []; this.rings = []; this.texts = []; this.moths = []; this.bursts = []; this.shake = 0; }
+  constructor() { this.p = []; this.rings = []; this.texts = []; this.moths = []; this.bursts = []; this.shake = 0; this.lightning = null; }
 
   shards(x, y, color, n, power) {
     for (let i = 0; i < n; i++) {
@@ -60,6 +60,7 @@ class FX {
   mote(x, y, color) { this.p.push({ k: 7, x, y, vx: (Math.random() - 0.5) * 8, vy: -6 - Math.random() * 10, life: 0, max: 4 + Math.random() * 3, s: 1 + Math.random() * 1.8, c: color, ph: Math.random() * TAU }); }
 
   update(dt) {
+    if (this.lightning) { this.lightning.t -= dt; if (this.lightning.t <= 0) this.lightning = null; }
     this.shake = Math.max(0, this.shake - dt * 30);
     const P = this.p;
     for (let i = P.length - 1; i >= 0; i--) {
@@ -87,6 +88,14 @@ class FX {
   }
 
   draw(c) {
+    if (this.lightning) {
+      const L = this.lightning, a = L.t / 0.25;
+      c.strokeStyle = `rgba(255,250,180,${a.toFixed(2)})`; c.lineWidth = 3 + a * 3; c.lineJoin = 'round';
+      c.beginPath(); let x = L.x + (Math.random() - 0.5) * 60, y = -20; c.moveTo(x, y);
+      while (y < L.y) { y += 18 + Math.random() * 22; x += (Math.random() - 0.5) * 34; if (y > L.y) { x = L.x; y = L.y; } c.lineTo(x, y); }
+      c.stroke();
+      c.strokeStyle = `rgba(255,255,255,${a.toFixed(2)})`; c.lineWidth = 1.5; c.stroke();
+    }
     c.globalCompositeOperation = 'lighter';
     for (const b of this.bursts) {
       const t = b.life / b.max, a = 1 - t;

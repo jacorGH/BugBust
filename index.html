@@ -30,8 +30,11 @@
       </button>
     </div>
     <div class="score-row"><span id="score">0</span></div>
+    <div class="obj" id="obj"><span class="obj-star">★</span><span id="objText"></span></div>
     <div id="combo"><span id="comboText">COMBO</span><div class="combo-bar"><i id="comboBar"></i></div></div>
   </div>
+
+  <button id="btnPower" style="display:none" aria-label="Power"><span id="powerIcon">⚡</span></button>
 
   <div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
 
@@ -43,9 +46,26 @@
       </div>
       <p class="tag">Feed the bugs. Watch them glow.<br>Pop them to clear the garden.</p>
       <button class="btn primary" id="btnPlay">Play</button>
-      <button class="btn" id="btnNew">New Game</button>
+      <button class="btn" id="btnLevels">Levels &amp; Unlocks</button>
       <button class="btn ghost" id="btnHow">How to Play</button>
+      <div class="settings"><button class="mini setSound">Sound: On</button><button class="mini setMusic">Music: On</button><button class="mini setFx">Effects: Full</button></div>
       <div class="best" id="menuBest"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="levels">
+    <div class="card levels">
+      <div class="ls-head">
+        <button class="arrow" id="lsPrev" aria-label="Previous world">‹</button>
+        <div><div class="ls-world" id="lsWorld">World 1</div><div class="ls-biome" id="lsBiome"></div></div>
+        <button class="arrow" id="lsNext" aria-label="Next world">›</button>
+      </div>
+      <div class="ls-grid" id="lsGrid"></div>
+      <div class="ls-stars"><b id="lsStars">★ 0</b><span id="lsNextUnlock"></span></div>
+      <button class="btn" id="btnDaily">Daily Garden</button>
+      <div class="ls-label">Power</div>
+      <div class="power-pick" id="powerPick"></div>
+      <button class="btn ghost" id="lsBack">Back</button>
     </div>
   </div>
 
@@ -64,16 +84,13 @@
         <li>The <b>NEXT</b> row (top left) shows which bugs are coming.</li>
         <li>Bust again within a few seconds for a <b>COMBO</b> multiplier.</li>
         <li><b>Spore pods</b> explode when a blast reaches them. <b>Nectar</b> makes a bug swell instantly, but a blast wastes it.</li>
+        <li>Earn up to <b>3 stars</b> per level: clear it, save some bugs, and complete its <b>★ goal</b>. Stars unlock powers, modes and styles.</li>
+        <li>The last level of each world is a <b>Hive</b>. Blast it until it breaks.</li>
+        <li>A bug that can't find anything to eat starts glowing on its own after a while.</li>
         <li>Don't wait too long: glowing bugs <b>fly away</b> when their ring runs out.</li>
         <li>Clear the goal % before you run out of bugs. Leftover bugs are bonus points.</li>
       </ul>
-      <div class="dex">
-        <div><i style="--c:#ffb43a"></i><b>Glowgrub</b> steady digger</div>
-        <div><i style="--c:#ff4a3d"></i><b>Ember Ant</b> fast, small pop</div>
-        <div><i style="--c:#2fd3ff"></i><b>Rhino Beetle</b> chews wood &amp; rock</div>
-        <div><i style="--c:#c6ff3a"></i><b>Firefly</b> flies, never falls</div>
-        <div><i style="--c:#d05cff"></i><b>Glow Spider</b> hunts other bugs</div>
-      </div>
+      <div class="dex" id="dex"></div>
       <button class="btn primary" id="btnHowBack">Got it</button>
     </div>
   </div>
@@ -81,9 +98,10 @@
   <div class="overlay" id="pause">
     <div class="card">
       <h2>Paused</h2>
+      <div class="pause-obj" id="pauseObj"></div>
       <button class="btn primary" id="btnResume">Resume</button>
       <button class="btn" id="btnRestart">Restart Level</button>
-      <button class="btn" id="btnSound">Sound: On</button>
+      <div class="settings"><button class="mini setSound">Sound: On</button><button class="mini setMusic">Music: On</button><button class="mini setFx">Effects: Full</button></div>
       <button class="btn ghost" id="btnQuit">Main Menu</button>
     </div>
   </div>
@@ -93,6 +111,7 @@
       <h2 id="resTitle">Garden Cleared!</h2>
       <div class="stars" id="resStars"></div>
       <div class="stats" id="resStats"></div>
+      <div class="unlocks" id="resUnlocks"></div>
       <button class="btn primary" id="btnNext">Next Level</button>
       <button class="btn ghost" id="btnResMenu">Main Menu</button>
     </div>
@@ -104,6 +123,7 @@
   <script src="js/bug.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/items.js"></script>
+  <script src="js/meta.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

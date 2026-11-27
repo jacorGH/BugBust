@@ -12,7 +12,13 @@ const SPECIES = [
   { id: 'firefly', name: 'Firefly', c: '#c6ff3a', body: '#3a2a1a', ripe: 0.8, max: 65, speed: 1.15, bite: 0.85, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.6, flies: true,
     blurb: 'Flies over gaps. Never falls.' },
   { id: 'spider', name: 'Glow Spider', c: '#d05cff', body: '#2a1638', ripe: 1.0, max: 95, speed: 1.15, bite: 0.6, gain: 0.6, blast: 1.05, legs: 4, legLen: 1.6, hunter: true,
-    blurb: 'Hunter! Pounces on other bugs its size.' }
+    blurb: 'Hunter! Pounces on other bugs its size.' },
+  { id: 'bombard', name: 'Bombardier', c: '#ff7a1a', body: '#1d2a1a', ripe: 1.1, max: 95, speed: 0.85, bite: 0.95, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.9, chewer: true,
+    blurb: 'Sprays a long blast out of its rear. Aim it!' },
+  { id: 'queen', name: 'Queen Ant', c: '#ff8fc8', body: '#4a1430', ripe: 1.4, max: 115, speed: 0.6, bite: 1.0, gain: 1.0, blast: 1.05, legs: 3, legLen: 1.1,
+    blurb: 'Slow and huge. Bursts into three new ants.' },
+  { id: 'moth', name: 'Dust Moth', c: '#9fb4ff', body: '#4a4466', ripe: 0.9, max: 70, speed: 1.05, bite: 0.85, gain: 1.0, blast: 0.85, legs: 3, legLen: 0.6, flies: true, bigWings: true,
+    blurb: 'Its dust makes nearby bugs glow instantly.' }
 ];
 
 const GRAV = 900;
@@ -95,6 +101,39 @@ function drawFront(sp) {
     c.fillStyle = '#c42a2a'; c.beginPath(); c.arc(u * 0.05, -u * 0.18, u * 0.1, 0, TAU); c.arc(u * 0.05, u * 0.18, u * 0.1, 0, TAU); c.fill();
     shell(c, u * 0.55, 0, u * 0.24, u * 0.24, b, 0.3);
     eyes(c, u * 0.6, 0, u * 0.08, u * 0.14);
+  } else if (sp.id === 'bombard') {
+    shell(c, 0, 0, u * 0.55, u * 0.58, b, 0.5);
+    c.strokeStyle = 'rgba(255,160,90,0.35)'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(-u * 0.4, 0); c.lineTo(u * 0.4, 0); c.stroke();
+    shell(c, u * 0.68, 0, u * 0.32, u * 0.3, '#d8401a', 0.45);
+    c.strokeStyle = '#1a0e06'; c.lineWidth = 2.4;
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 0.95, s * u * 0.12); c.lineTo(u * 1.3, s * u * 0.35); c.lineTo(u * 1.45, s * u * 0.32); c.stroke(); }
+    eyes(c, u * 0.78, 0, u * 0.08, u * 0.17);
+  } else if (sp.id === 'queen') {
+    c.strokeStyle = '#1a0610'; c.lineWidth = 2.6;
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 1.05, s * u * 0.15); c.lineTo(u * 1.4, s * u * 0.2); c.lineTo(u * 1.75, s * u * 0.6); c.stroke(); }
+    c.fillStyle = 'rgba(230,220,255,0.35)';
+    for (const s of [-1, 1]) { c.beginPath(); c.ellipse(-u * 0.35, s * u * 0.35, u * 0.45, u * 0.16, s * 0.5, 0, TAU); c.fill(); }
+    shell(c, -u * 0.05, 0, u * 0.5, u * 0.32, b, 0.45);
+    shell(c, u * 0.85, 0, u * 0.45, u * 0.4, b, 0.45);
+    c.fillStyle = '#ffd23f'; c.strokeStyle = '#8a5a00'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(u * 0.65, -u * 0.22); c.lineTo(u * 0.6, -u * 0.42); c.lineTo(u * 0.72, -u * 0.3); c.lineTo(u * 0.8, -u * 0.48); c.lineTo(u * 0.88, -u * 0.3); c.lineTo(u * 1.0, -u * 0.42); c.lineTo(u * 0.95, -u * 0.22); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#1a0610';
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(u * 1.18, s * u * 0.2); c.quadraticCurveTo(u * 1.5, s * u * 0.18, u * 1.42, s * u * 0.02); c.lineTo(u * 1.22, s * u * 0.08); c.fill(); }
+    eyes(c, u * 0.95, 0, u * 0.09, u * 0.21);
+  } else if (sp.id === 'moth') {
+    c.strokeStyle = '#d8d0f0'; c.lineWidth = 1.8;
+    for (const s of [-1, 1]) {
+      c.beginPath(); c.moveTo(u * 0.7, s * u * 0.1); c.quadraticCurveTo(u * 1.1, s * u * 0.2, u * 1.4, s * u * 0.55); c.stroke();
+      c.lineWidth = 1;
+      for (let k = 0.2; k < 1; k += 0.2) { const x = u * (0.7 + k * 0.7), y = s * u * (0.1 + k * k * 0.45); c.beginPath(); c.moveTo(x, y); c.lineTo(x + u * 0.08, y + s * u * 0.12); c.stroke(); }
+      c.lineWidth = 1.8;
+    }
+    c.fillStyle = '#e8e2fa';
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; c.beginPath(); c.arc(Math.cos(a) * u * 0.38, Math.sin(a) * u * 0.38, u * 0.14, 0, TAU); c.fill(); }
+    shell(c, 0, 0, u * 0.42, u * 0.42, '#cfc6e8', 0.3);
+    shell(c, u * 0.55, 0, u * 0.24, u * 0.24, b, 0.35);
+    eyes(c, u * 0.6, 0, u * 0.08, u * 0.13);
   } else if (sp.id === 'spider') {
     shell(c, 0, 0, u * 0.55, u * 0.48, b, 0.45);
     c.fillStyle = rgba(sp.c, 0.55); c.beginPath(); c.ellipse(-u * 0.05, 0, u * 0.25, u * 0.12, 0, 0, TAU); c.fill();
@@ -203,7 +242,8 @@ class Bug {
     this.pounceCD -= dt;
     if (this.held || this.primed) return;
 
-    if (!this.ripe && this.mass >= this.ripeAt(G)) { this.ripe = true; this.ripeT = 0; G.onRipe(this); }
+    // a bug that can't find food for a while glows anyway, so a level never stalls
+    if (!this.ripe && (this.mass >= this.ripeAt(G) || this.starve > 8)) { this.ripe = true; this.ripeT = 0; G.onRipe(this); }
     if (this.ripe) {
       this.ripeT += dt;
       if (this.ripeT > G.cfg.ripeTime) { G.molt(this); return; }
@@ -230,7 +270,7 @@ class Bug {
 
     // ---- crawling / flying ----
     const flying = this.state === 'fly';
-    this.steerT -= dt; this.eatT -= dt; this.idle += dt;
+    this.steerT -= dt; this.eatT -= dt; this.idle += dt; this.starve = (this.starve || 0) + dt;
     if (!flying && !this.supported(T)) {
       this.state = 'air'; this.airT = 0.2;
       this.vx = Math.cos(this.heading) * 30; this.vy = 0;
@@ -257,6 +297,7 @@ class Bug {
     const nx = this.x + cos * speed * dt, ny = this.y + sin * speed * dt + (flying ? Math.sin(this.t * 6) * 8 * dt : 0);
     const fx = nx + cos * r * 0.75, fy = ny + sin * r * 0.75;
     const minY = flying ? G.hudBottom + 50 : -100;
+    if (flying && this.y < minY) this.heading = Math.PI / 2;
     if (T.blocked(fx, fy, lvl) || fx < 2 || fx > T.W - 2 || fy > T.H || fy < minY) {
       this.heading += (Math.random() < 0.5 ? 1 : -1) * (0.9 + Math.random() * 0.9);
       this.steerT = 0.35;
@@ -271,7 +312,7 @@ class Bug {
       if (res.n > 0) {
         const mul = this.ripe ? 0.5 : 1;
         this.mass = Math.min(sp.max, this.mass + res.food * EAT_GAIN * sp.gain * mul);
-        this.idle = 0;
+        this.idle = 0; this.starve = 0;
         G.onEat(this, res.n);
       }
     }
@@ -297,6 +338,12 @@ class Bug {
     if (this.sp.hunter) {
       this.prey = this.findPrey(G);
       if (this.prey) { this.heading = Math.atan2(this.prey.y - this.y, this.prey.x - this.x); return; }
+    }
+    // bugs smell the honey in a hive and crowd around it
+    const hv = G.hive;
+    if (hv && !hv.dead && !this.sp.hunter) {
+      const d = Math.hypot(hv.x - this.x, hv.y - this.y);
+      if (d < 190 && d > hv.r + r * 0.8 && Math.random() < 0.55) { this.heading = Math.atan2(hv.y - this.y, hv.x - this.x) + (Math.random() - 0.5) * 0.6; return; }
     }
     // nectar nearby is irresistible
     for (const it of G.items) {
@@ -396,7 +443,15 @@ class Bug {
       c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     }
     // wings (firefly)
-    if (sp.flies) {
+    if (sp.bigWings) {
+      const flap = this.state === 'fly' || this.state === 'air' ? Math.abs(Math.sin(this.t * 14)) : 0.3;
+      for (const s of [-1, 1]) {
+        c.fillStyle = 'rgba(200,205,240,0.75)'; c.strokeStyle = 'rgba(80,70,120,0.6)'; c.lineWidth = 1.2;
+        c.beginPath(); c.ellipse(-u * 0.2, s * u * (0.35 + flap * 0.45), u * 0.95, u * (0.3 + flap * 0.35), s * (0.6 + flap * 0.3), 0, TAU); c.fill(); c.stroke();
+        c.fillStyle = rgba(sp.c, 0.8);
+        c.beginPath(); c.arc(-u * 0.25, s * u * (0.45 + flap * 0.5), u * 0.14, 0, TAU); c.fill();
+      }
+    } else if (sp.flies) {
       const flap = this.state === 'fly' || this.state === 'air' ? Math.abs(Math.sin(this.t * 30)) : 0.15;
       c.fillStyle = 'rgba(220,240,255,0.35)'; c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1;
       for (const s of [-1, 1]) {
