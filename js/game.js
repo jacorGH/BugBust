@@ -54,6 +54,15 @@ const G = {
   },
   molt(b) {
     b.dead = true;
+    if (b.sp.morph) {
+      const mi = SPECIES.findIndex(s => s.id === 'moth'), m = new Bug(b.x, b.y, mi, Math.max(10, b.mass * 0.6));
+      m.state = 'fly'; m.flash = 1; this.bugs.push(m);
+      this.fx.sparks(b.x, b.y, SPECIES[mi].c, 24, 120); this.fx.ring(b.x, b.y, b.r * 2.5, SPECIES[mi].c, 0.5);
+      this.fx.text(b.x, b.y - 18, 'Became a moth!', SPECIES[mi].c, 15);
+      sfx('molt');
+      if (this.drag && this.drag.bug === b) this.drag = null;
+      return;
+    }
     this.stats.molts++;
     const col = SPECIES[b.si].c;
     this.fx.moth(b.x, b.y, col);
@@ -234,7 +243,7 @@ function explode(x, y, R, depth, originSi, hit = {}) {
         o.primed = true; o.held = false;
         if (G.drag && G.drag.bug === o) G.drag = null;
         G.pending.push({ bug: o, t: 0.13, depth: depth + 1, originSi });
-      } else {
+      } else if (!o.sp.shell) {
         const a = Math.atan2(o.y - y, o.x - x), f = (1 - d / (R + o.r)) * 550 + 220;
         if (o.held && G.drag) { G.drag = null; o.held = false; }
         o.launch(Math.cos(a) * f, Math.sin(a) * f - 160);
@@ -293,6 +302,8 @@ function bust(b, depth = 0, originSi = b.si) {
   chargePower(0.1 + depth * 0.05);
   const fx = G.fx;
   for (const c of shape) fx.burst(c.x, c.y, c.R * 1.1, col);
+  const cuB = CUSTOM[b.si];
+  if (cuB && cuB.bust) fx.sprite(cuB.bust, bx, by, R * 1.5);
   fx.shards(bx, by, col, 26 + ((b.mass / 3) | 0), 240 + R * 2);
   fx.shards(bx, by, '#ffffff', 8, 200 + R * 2);
   if (isUnlocked('gold') && !G.demo) fx.shards(bx, by, '#ffd23f', 18, 260 + R * 2);
@@ -382,6 +393,8 @@ function devour(pred, prey) {
 
 // can a eat b (different species)?
 function canEat(a, b) {
+  if (b.sp.shell) return false;
+  if (a.sp.sting) return a.mass >= b.mass * 0.87;
   if (a.sp.hunter) return a.mass >= b.mass;
   const armor = b.sp.chewer ? 1.9 : 1.6;
   return a.mass >= b.mass * armor;
@@ -984,7 +997,7 @@ function hint(key, title, sub) {
 
 function show(el) { el.classList.add('show'); }
 function hide(el) { el.classList.remove('show'); }
-function hideAll() { for (const el of [UI.menu, UI.how, UI.pause, UI.result, UI.levels]) hide(el); }
+function hideAll() { for (const el of [UI.menu, UI.how, UI.pause, UI.result, UI.levels, $('skins')]) hide(el); }
 
 function refreshMenu() {
   UI.btnPlay.textContent = save.level > 1 ? `Continue · Level ${save.level}` : 'Play';
@@ -1088,6 +1101,8 @@ function pauseGame() {
 UI.btnPlay.onclick = () => beginRun(save.level);
 UI.btnLevels.onclick = () => { Sfx.unlock(); Music.start(); openLevels(); };
 $('lsBack').onclick = () => { hideAll(); show(UI.menu); };
+$('btnSkins').onclick = () => { renderSkins(); hideAll(); show($('skins')); };
+$('skinsBack').onclick = () => { hideAll(); renderLevelSelect(); show(UI.levels); };
 $('lsPrev').onclick = () => { selWorld--; renderLevelSelect(); };
 $('lsNext').onclick = () => { selWorld++; renderLevelSelect(); };
 $('btnDaily').onclick = () => { if (isUnlocked('daily')) beginRun(dailyLevelNumber(), true); };

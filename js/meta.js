@@ -14,6 +14,7 @@ const save = (() => {
   s.power = s.power || null;       // equipped power id
   s.settings = Object.assign({ music: true, fx: 'full' }, s.settings || {});
   s.daily = s.daily || { date: '', best: 0 };
+  s.skins = s.skins || {};          // species id -> skin set
   return s;
 })();
 function persist() { Store.set('gb.save', save); }
@@ -24,13 +25,14 @@ function themeFor(n) { return THEMES[(worldOf(n) - 1) % THEMES.length]; }
 function totalStars() { let t = 0; for (const k in save.stars) t += save.stars[k]; return t; }
 
 // species index -> first level it can appear
-const SPECIES_FROM = [1, 1, 2, 3, 4, 6, 11, 16];
-const WORLD_NEW_SPECIES = { 2: 5, 3: 6, 4: 7 }; // world -> species introduced there
+const SPECIES_FROM = [1, 1, 2, 3, 4, 6, 11, 16, 21, 26, 31];
+const WORLD_NEW_SPECIES = { 2: 5, 3: 6, 4: 7, 5: 8, 6: 9, 7: 10 }; // world -> species introduced there
 
 const UNLOCKS = [
   { id: 'spark', stars: 6, kind: 'Power', name: 'Spark', desc: 'Make any bug glow instantly.' },
   { id: 'daily', stars: 15, kind: 'Mode', name: 'Daily Garden', desc: 'A new garden every day. Beat your best.' },
   { id: 'bomb', stars: 24, kind: 'Power', name: 'Seed Bomb', desc: 'Drop a bomb anywhere you tap.' },
+  { id: 'skins', stars: 30, kind: 'Style', name: 'Bug Skins', desc: 'Pick alternate looks for every bug.' },
   { id: 'lure', stars: 36, kind: 'Power', name: 'Nectar Lure', desc: 'Plant nectar to steer your bugs.' },
   { id: 'rainbow', stars: 50, kind: 'Style', name: 'Rainbow Trails', desc: 'Flung bugs leave rainbow trails.' },
   { id: 'gold', stars: 70, kind: 'Style', name: 'Golden Bursts', desc: 'Every bust showers gold.' }
@@ -156,10 +158,32 @@ function renderPowerPick() {
 
 // bug guide in How to Play, with locked entries
 function renderDex() {
-  const blurbs = ['steady digger', 'fast, small pop', 'chews wood & rock', 'flies, never falls', 'hunts other bugs', 'long rear blast', 'bursts into ants', 'dust makes bugs glow'];
+  const blurbs = ['steady digger', 'fast, small pop', 'chews wood & rock', 'flies, never falls', 'hunts other bugs', 'long rear blast', 'bursts into ants', 'dust makes bugs glow', 'super hungry, turns into a moth', 'can\'t be eaten, huge blast', 'stings bigger bugs'];
   $('dex').innerHTML = SPECIES.map((sp, i) => {
     const seen = save.level >= SPECIES_FROM[i];
     return seen ? `<div><i style="--c:${sp.c}"></i><b>${sp.name}</b> ${blurbs[i]}</div>`
       : `<div class="locked"><i style="--c:#555"></i><b>???</b> reach level ${SPECIES_FROM[i]}</div>`;
   }).join('');
+}
+
+// ---------- bug skins ----------
+function renderSkins() {
+  const list = $('skinList'), open = isUnlocked('skins');
+  $('skinNote').textContent = open ? 'Tap the arrows to change a bug\'s look.' : 'Alternate skins unlock at ★30. Toon (drawn) style is always available.';
+  list.innerHTML = '';
+  SPECIES.forEach((sp, si) => {
+    const row = document.createElement('div'); row.className = 'skin-row';
+    if (save.level < SPECIES_FROM[si]) { row.innerHTML = `<div class="skin-pic locked">?</div><div class="skin-name"><b>???</b><span>reach level ${SPECIES_FROM[si]}</span></div>`; list.appendChild(row); return; }
+    const opts = skinOptions(si).filter((o, i) => i === 0 || o === 'toon' || open), cur = currentSkin(si);
+    const names = (SKIN_DB && SKIN_DB.names) || { toon: 'Toon' };
+    const pic = cur === 'toon' ? FRONT[si].toDataURL() : `sprites/${cur}/${sp.id}-${SKIN_DB.whole.includes(sp.id) ? 'whole' : 'front'}.png`;
+    row.innerHTML = `<div class="skin-pic" style="--c:${sp.c}"><img src="${pic}" alt=""></div>
+      <div class="skin-name"><b>${sp.name}</b><span>${names[cur] || cur}</span></div>
+      <button class="arrow sm" data-d="-1" ${opts.length < 2 ? 'disabled' : ''}>‹</button><button class="arrow sm" data-d="1" ${opts.length < 2 ? 'disabled' : ''}>›</button>`;
+    row.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const k = (opts.indexOf(cur) + +b.dataset.d + opts.length) % opts.length;
+      save.skins[sp.id] = opts[k]; persist(); applySkin(si); renderSkins();
+    });
+    list.appendChild(row);
+  });
 }

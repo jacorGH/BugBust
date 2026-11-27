@@ -18,13 +18,20 @@ const SPECIES = [
   { id: 'queen', name: 'Queen Ant', c: '#ffc94a', skin: '#ff5fa8', head: '#f24896', ripe: 1.4, max: 115, speed: 0.6, bite: 1.0, gain: 1.0, blast: 1.05, legs: 3, legLen: 1.0,
     blurb: 'Slow and huge. Bursts into three new ants.' },
   { id: 'moth', name: 'Dust Moth', c: '#9fb4ff', skin: '#a9a2ee', head: '#958ce6', ripe: 0.9, max: 70, speed: 1.05, bite: 0.85, gain: 1.0, blast: 0.85, legs: 3, legLen: 0.55, flies: true, bigWings: true,
-    blurb: 'Its dust makes nearby bugs glow instantly.' }
+    blurb: 'Its dust makes nearby bugs glow instantly.' },
+  { id: 'cater', name: 'Caterpillar', c: '#9dff3a', skin: '#5fc22a', head: '#6fd23a', ripe: 1.0, max: 85, speed: 1.15, bite: 1.15, gain: 0.85, blast: 1.0, legs: 3, legLen: 0.4, morph: true,
+    blurb: 'Super hungry. If it waits too long it becomes a moth instead of flying away.' },
+  { id: 'snail', name: 'Rock Snail', c: '#ffb84a', skin: '#c89a5a', head: '#d8b07a', ripe: 1.25, max: 110, speed: 0.45, bite: 1.0, gain: 1.0, blast: 1.35, legs: 0, legLen: 0, shell: true,
+    blurb: 'Slow, but nothing can eat or knock it around. Huge blast.' },
+  { id: 'scorpion', name: 'Scorpion', c: '#e05cff', skin: '#4a2a7a', head: '#3e2270', ripe: 1.1, max: 100, speed: 1.0, bite: 0.7, gain: 0.7, blast: 1.2, legs: 4, legLen: 1.1, hunter: true, sting: true,
+    blurb: 'Apex hunter. Its sting takes down bugs bigger than itself.' }
 ];
 // where each species' face sits on its head (in units of u, side view facing +x)
 const FACE = {
   grub: { hx: 0.78, hy: -0.06, hr: 0.58 }, ant: { hx: 0.82, hy: -0.12, hr: 0.5 }, beetle: { hx: 0.74, hy: 0.02, hr: 0.46 },
   firefly: { hx: 0.66, hy: 0.02, hr: 0.44 }, spider: { hx: 0.42, hy: -0.04, hr: 0.5, spider: true }, bombard: { hx: 0.74, hy: 0.0, hr: 0.46 },
-  queen: { hx: 0.9, hy: -0.14, hr: 0.56 }, moth: { hx: 0.66, hy: 0.0, hr: 0.44 }
+  queen: { hx: 0.9, hy: -0.14, hr: 0.56 }, moth: { hx: 0.66, hy: 0.0, hr: 0.44 },
+  cater: { hx: 0.72, hy: -0.04, hr: 0.52 }, snail: { hx: 0.8, hy: -0.1, hr: 0.42 }, scorpion: { hx: 0.5, hy: -0.02, hr: 0.46, spider: true }
 };
 
 const GRAV = 900;
@@ -55,28 +62,85 @@ function buildBugSprites() {
 // Optional painted sprites: list files in sprites/sprites.json, e.g. ["grub-front.png","grub-rear.png"].
 // Any part listed there replaces the drawn version for that bug (see README for the format).
 const CUSTOM = {};
+let SKIN_DB = null, RIG = {};
+function skinOptions(si) {
+  const id = SPECIES[si].id, list = (SKIN_DB && SKIN_DB.skins[id]) || [];
+  return list.concat(['toon']);
+}
+function currentSkin(si) {
+  const opts = skinOptions(si), want = save.skins && save.skins[SPECIES[si].id];
+  if (want && opts.includes(want) && (want === opts[0] || want === 'toon' || isUnlocked('skins'))) return want;
+  return opts[0];
+}
+// attach rig for a skin: sprites/rig.json, plus any tweaks saved from the Rig Tool on this device
+function rigFor(set, id) {
+  let ov = null;
+  try { ov = JSON.parse(localStorage.getItem('gb.rig2') || 'null'); } catch (e) { /* ignore */ }
+  const base = (RIG[set] || {})[id], o = ov && ov[set] && ov[set][id];
+  return base || o ? Object.assign({}, base || {}, o || {}) : null;
+}
+// remove the front's own back half inside the body band, so the glowing rear replaces it
+function cutFrame(img, rig) {
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const x = cv.getContext('2d'); x.drawImage(img, 0, 0);
+  if (rig && rig.cut) {
+    const w = img.width, jx = rig.joint[0] * w, jy = (rig.cutY !== undefined ? rig.cutY : rig.joint[1]) * w, t = rig.thick * w;
+    x.globalCompositeOperation = 'destination-out';
+    const L = rig.cutLen || 0.6;
+    x.beginPath(); x.ellipse(jx - w * L, jy, w * L, t * 0.52, 0, 0, TAU); x.fill();
+  }
+  return cv;
+}
+function makeRearLevels(img) {
+  const out = [];
+  for (let l = 0; l < ABD_LEVELS; l++) {
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    const x = cv.getContext('2d'); x.drawImage(img, 0, 0);
+    const dim = (1 - l / (ABD_LEVELS - 1)) * 0.55;
+    if (dim > 0) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = `rgba(12,6,20,${dim.toFixed(2)})`; x.fillRect(0, 0, cv.width, cv.height); }
+    out.push(cv);
+  }
+  return out;
+}
+function applySkin(si) {
+  const sp = SPECIES[si], set = currentSkin(si);
+  if (set === 'toon' || !SKIN_DB) { delete CUSTOM[si]; return; }
+  const whole = (SKIN_DB.whole || []).includes(sp.id), anims = (SKIN_DB.anims || {})[set] || null;
+  const slot = { set, frames: {}, rig: whole ? null : rigFor(set, sp.id) };
+  CUSTOM[si] = slot;
+  const load = (file, fn) => { const img = new Image(); img.onload = () => { if (CUSTOM[si] === slot) fn(img); }; img.src = `sprites/${set}/${file}`; };
+  const keys = anims || ['idle'];
+  if (whole) {
+    slot.tip = (((SKIN_DB.meta || {})[set] || {})[sp.id] || {}).tip || [0.2, 0.5];
+    for (const k of keys) load(`${sp.id}-${anims ? k : 'whole'}.png`, img => { slot.frames[k] = img; if (k === 'idle') slot.whole = img; });
+  } else {
+    for (const k of keys) load(`${sp.id}-${anims ? k : 'front'}.png`, img => { slot.frames[k] = cutFrame(img, slot.rig); if (k === 'idle') slot.front = slot.frames[k]; });
+    load(`${sp.id}-rear.png`, img => {
+      const sh = slot.rig && slot.rig.shape, baked = bakeWarp(img, sh);
+      slot.rear = makeRearLevels(baked.canvas); slot.rearM = baked.M;
+      if (slot.rig) slot.rearA = warpAnchor(sh, baked.M, slot.rig.anchor[0], slot.rig.anchor[1]);
+    });
+  }
+  if ((SKIN_DB.bust || {})[set]) load(`${sp.id}-bust.png`, img => { slot.bust = img; });
+}
 function loadCustomSprites() {
-  fetch('sprites/sprites.json').then(r => r.ok ? r.json() : []).then(list => {
-    for (const file of list) {
-      const m = /(?:^|\/)([a-z]+)-(front|rear)\.png$/.exec(file); if (!m) continue;
-      const si = SPECIES.findIndex(sp => sp.id === m[1]); if (si < 0) continue;
-      const img = new Image();
-      img.onload = () => {
-        const slot = (CUSTOM[si] = CUSTOM[si] || {});
-        if (m[2] === 'front') { slot.front = img; return; }
-        // rears: pre-make dimmer copies so they still "charge up" as the bug eats
-        slot.rear = [];
-        for (let l = 0; l < ABD_LEVELS; l++) {
-          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
-          const x = cv.getContext('2d'); x.drawImage(img, 0, 0);
-          const dim = (1 - l / (ABD_LEVELS - 1)) * 0.55;
-          if (dim > 0) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = `rgba(12,6,20,${dim.toFixed(2)})`; x.fillRect(0, 0, cv.width, cv.height); }
-          slot.rear.push(cv);
-        }
-      };
-      img.src = 'sprites/' + file;
-    }
-  }).catch(() => { /* no custom sprites: use the drawn ones */ });
+  Promise.all([
+    fetch('sprites/sprites.json').then(r => r.ok ? r.json() : null),
+    fetch('sprites/rig.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))
+  ]).then(([db, rig]) => {
+    if (!db || !db.skins) return;
+    SKIN_DB = db; RIG = rig || {};
+    SPECIES.forEach((sp, si) => applySkin(si));
+  }).catch(() => { /* opened from a file: use the drawn bugs */ });
+}
+// geometry of a rigged rear for a given size/fill, in the bug's local (unflipped) space
+// M / A: size factor and anchor of the baked (warped) rear image
+function rigRear(rg, uf, f, M = 1, A = rg.anchor) {
+  const w = uf * 3.5, fx0 = -w * 0.35, fy0 = -w * 0.6;
+  const g = rg.grow[0] + (rg.grow[1] - rg.grow[0]) * Math.min(1.25, f);
+  const rw = w * rg.scale * g, dw = rw * M, jx = fx0 + rg.joint[0] * w, jy = fy0 + rg.joint[1] * w;
+  const a = (rg.rot || 0) * Math.PI / 180, dx = (0.5 - A[0]) * dw, dy = (0.5 - A[1]) * dw;
+  return { w, fx0, fy0, rw, dw, A, jx, jy, a, cx: jx + dx * Math.cos(a) - dy * Math.sin(a), cy: jy + dx * Math.sin(a) + dy * Math.cos(a) };
 }
 
 // glossy cartoon blob: gradient fill, rim light from the glowing rear, thick outline, specular
@@ -174,7 +238,13 @@ function drawFront(sp) {
     for (const dx of [0, 0.14]) {
       c.beginPath(); c.moveTo(hx + hr * (0.45 + dx), hy + hr * 0.55); c.lineTo(hx + hr * (0.62 + dx), hy + hr * 1.05); c.lineTo(hx + hr * (0.75 + dx), hy + hr * 0.55); c.closePath(); c.fill(); c.stroke();
     }
-  } else if (sp.id === 'moth') {
+  } else if (!['moth'].includes(sp.id)) {
+    toon(c, 0, 0, 0.52 * u, 0.46 * u, sp.skin, sp.c);
+    if (sp.id !== 'snail') antennae(c, sp, hx - 0.05 * u, hy - hr * 0.8, 0.6 * u, 0.3, shade(sp.skin, -0.3));
+    else { inkStroke(c, u * 0.07, sp.head, () => { c.moveTo(hx + hr * 0.2, hy - hr * 0.7); c.lineTo(hx + hr * 0.5, hy - hr * 1.6); }); }
+    toon(c, hx, hy, hr, hr * 0.95, sp.head, sp.c);
+  }
+  if (sp.id === 'moth') {
     c.fillStyle = shade(sp.skin, 0.35);
     for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU; c.beginPath(); c.arc(Math.cos(a) * 0.44 * u, Math.sin(a) * 0.4 * u, 0.15 * u, 0, TAU); c.fill(); }
     toon(c, 0, 0, 0.46 * u, 0.42 * u, sp.skin, sp.c);
@@ -268,6 +338,17 @@ class Bug {
   }
   // world position of the glowing rear
   rearPos() {
+    const cu = CUSTOM[this.si];
+    if (cu && cu.whole) {
+      const w = this.displayR * 0.78 * 1.32 * 4.4, lx = (cu.tip[0] - 0.5) * w, ly = (cu.tip[1] - 0.68) * w * (this.flip ? -1 : 1);
+      const cs = Math.cos(this.angle), sn = Math.sin(this.angle);
+      return { x: this.x + cs * lx - sn * ly, y: this.y + sn * lx + cs * ly, r: this.displayR * 0.5 };
+    }
+    if (cu && cu.rig && cu.rear) {
+      const q = rigRear(cu.rig, this.displayR * 0.78 * 1.32, this.displayFill, cu.rearM, cu.rearA), ly = q.cy * (this.flip ? -1 : 1);
+      const cs = Math.cos(this.angle), sn = Math.sin(this.angle);
+      return { x: this.x + cs * q.cx - sn * ly, y: this.y + sn * q.cx + cs * ly, r: q.rw * 0.4 };
+    }
     const R = this.displayR, ar = R * 0.6 * (0.8 + 0.95 * this.displayFill);
     const d = R * 0.78 * 0.45 + ar * 0.82;
     return { x: this.x - Math.cos(this.angle) * d, y: this.y - Math.sin(this.angle) * d, r: ar };
@@ -299,6 +380,8 @@ class Bug {
     this.displayFill += (this.fill(G) - this.displayFill) * Math.min(1, dt * 5);
     this.squash = Math.max(0, this.squash - dt * 4);
     this.chompT = Math.max(0, (this.chompT || 0) - dt);
+    this.blinkT = (this.blinkT === undefined ? Math.random() * 3 : this.blinkT) - dt;
+    if (this.blinkT < -0.15) this.blinkT = 2 + Math.random() * 3.5;
     this.flash = Math.max(0, this.flash - dt * 3);
     this.pounceCD -= dt;
     if (this.held || this.primed) return;
@@ -387,7 +470,7 @@ class Bug {
     let best = null, bd = 220 * 220;
     for (const o of G.bugs) {
       if (o === this || o.dead || o.primed || o.si === this.si) continue;
-      if (o.mass > this.mass) continue;
+      if (o.mass > this.mass * (this.sp.sting ? 1.15 : 1) || o.sp.shell) continue;
       const d = (o.x - this.x) ** 2 + (o.y - this.y) ** 2;
       if (d < bd) { bd = d; best = o; }
     }
@@ -507,17 +590,28 @@ class Bug {
         if (!far) { c.fillStyle = shade(legCol, -0.2); c.beginPath(); c.ellipse(fx + u * 0.04, fy, lw * 0.75, lw * 0.5, 0, 0, TAU); c.fill(); }
       }
     };
-    const cu = CUSTOM[this.si], painted = !!(cu && cu.front);
+    const cu = CUSTOM[this.si], whole = !!(cu && cu.whole), painted = !!(cu && (cu.front || cu.whole));
     if (!painted) legs(true);
     // glowing rear
+    const uf0 = u * 1.32;
     const lvl = this.ripe ? ABD_LEVELS - 1 : Math.min(ABD_LEVELS - 2, Math.floor(f * (ABD_LEVELS - 1)));
     const sx = ar / ABD_A;
-    if (cu && cu.rear) {
+    if (whole) {
+      // one-piece sprite: the tail tip carries the glow
+      const w = uf0 * 4.4, tx = (cu.tip[0] - 0.5) * w, ty = (cu.tip[1] - 0.68) * w;
+      const bob = moving ? Math.abs(Math.sin(ph)) * uf0 * 0.05 : 0;
+      c.drawImage(this.frame(cu), -w * 0.5, -w * 0.68 - bob, w, w);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.25 + f * 0.6 + (this.ripe ? Math.sin(this.t * 8) * 0.2 : 0);
+      const gs = uf0 * (0.8 + f * 1.4); c.drawImage(GLOW[this.si], tx - gs / 2, ty - gs / 2 - bob, gs, gs);
+      c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    } else if (cu && cu.rear && cu.rig) { /* rigged rear is drawn over the front below */
+    } else if (cu && cu.rear) {
       const w = ar * 2.35;
       c.drawImage(cu.rear[lvl], rearX - w / 2, -w / 2, w, w);
       if (f > 0.5) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = (f - 0.5) * 0.5; c.drawImage(GLOW[this.si], rearX - ar, -ar, ar * 2, ar * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
     } else c.drawImage(ABD[this.si][lvl], rearX - (ABD_S / 2) * sx, -(ABD_S / 2) * sx, ABD_S * sx, ABD_S * sx);
-    if (this.ripe) {
+    if (this.ripe && !whole && !(cu && cu.rig)) {
       c.globalCompositeOperation = 'lighter';
       c.globalAlpha = 0.35 + Math.sin(this.t * 8) * 0.15;
       c.fillStyle = sp.c; c.beginPath(); c.ellipse(rearX, 0, ar * 0.7, arY * 0.65, 0, 0, TAU); c.fill();
@@ -536,11 +630,23 @@ class Bug {
     }
     // head + thorax, drawn big: these are characters, the face sells it
     const uf = u * 1.32, fs = uf / SPR_U;
-    if (painted) {
+    if (whole) { /* already drawn */ } else if (painted) {
       // painted art: a little walk bob and lean instead of animated legs
       const w = uf * 3.5, bob = moving ? Math.abs(Math.sin(ph)) * uf * 0.06 : 0, lean = moving ? Math.sin(ph) * 0.04 : 0;
       c.save(); c.translate(0, -bob); c.rotate(lean);
-      c.drawImage(cu.front, -w * 0.35, -w * 0.6, w, w);
+      const rigged = cu.rig && cu.rear, q = rigged ? rigRear(cu.rig, uf, f, cu.rearM, cu.rearA) : null;
+      const drawRear = () => { c.save(); c.translate(q.jx, q.jy); c.rotate(q.a); c.drawImage(cu.rear[lvl], -q.A[0] * q.dw, -q.A[1] * q.dw, q.dw, q.dw); c.restore(); };
+      if (rigged && cu.rig.behind) drawRear();
+      c.drawImage(this.frame(cu), -w * 0.35, -w * 0.6, w, w);
+      if (rigged) {
+        if (!cu.rig.behind) drawRear();
+        if (f > 0.5 || this.ripe) {
+          c.globalCompositeOperation = 'lighter';
+          c.globalAlpha = this.ripe ? 0.45 + Math.sin(this.t * 8) * 0.2 : (f - 0.5) * 0.5;
+          const gs = q.rw * 0.95; c.drawImage(GLOW[this.si], q.cx - gs / 2, q.cy - gs / 2, gs, gs);
+          c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+        }
+      }
       c.restore();
     }
     else { c.drawImage(FRONT[this.si], -SPR_OX * fs, -SPR_OY * fs, SPR_W * fs, SPR_H * fs); this.drawFace(c, uf); }
@@ -561,13 +667,21 @@ class Bug {
     }
   }
 
+  // which painted animation frame to show
+  frame(cu) {
+    const F = cu.frames || {};
+    let k = 'idle';
+    if (this.state === 'air' && !this.sp.flies) k = this.vy < 0 ? 'jump1' : 'jump2';
+    else if ((this.chompT || 0) > 0) k = Math.floor(this.t * 9) % 2 ? 'eat' : 'idle';
+    else if (this.blinkT !== undefined && this.blinkT < 0) k = 'blink';
+    return F[k] || F.idle || cu.front || cu.whole;
+  }
+
   // expressive cartoon face, drawn live so it can blink, chomp and react
   drawFace(c, u) {
     const F = FACE[this.sp.id], hx = F.hx * u, hy = F.hy * u, hr = F.hr * u;
     const ink = '#1a0c14';
-    this.blinkT = (this.blinkT === undefined ? Math.random() * 3 : this.blinkT) - 0.016;
-    if (this.blinkT < -0.12) this.blinkT = 2 + Math.random() * 3;
-    const blink = this.blinkT < 0 ? 0.12 : 1;
+    const blink = this.blinkT !== undefined && this.blinkT < 0 ? 0.12 : 1;
     const air = this.state === 'air' && !this.sp.flies, worried = this.held && !this.ripe;
     const chomp = (this.chompT || 0) > 0 ? Math.abs(Math.sin(this.t * 22)) : 0;
     const eyes = F.spider

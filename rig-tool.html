@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>BugBust Rig Tool</title>
+<style>
+  :root { --ink:#f4eefc; --dim:rgba(244,238,252,.62); --line:rgba(255,255,255,.14); --acc:#ff5a86; --font: ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:#0c0816; color:var(--ink); font-family:var(--font); padding: calc(env(safe-area-inset-top,0px) + 10px) 12px calc(env(safe-area-inset-bottom,0px) + 16px); }
+  h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--dim); font-size:13px; margin-bottom:10px; }
+  h3 { font-size:14px; margin:16px 0 4px; color:var(--dim); letter-spacing:.06em; text-transform:uppercase; }
+  .row { display:flex; gap:8px; align-items:center; margin:8px 0; flex-wrap:wrap; }
+  select, button, .file { font:700 14px var(--font); color:var(--ink); background:rgba(255,255,255,.08); border:1px solid var(--line); border-radius:12px; padding:9px 12px; }
+  select { flex:1; min-width:0; }
+  button:active { transform:scale(.96); }
+  button.on { background:var(--acc); border-color:transparent; }
+  button.primary { background:linear-gradient(180deg,#ff5a86,#d81f56); border-color:transparent; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; } .seg button { flex:1; padding:9px 6px; }
+  .stage { position:sticky; top:0; z-index:2; width:100%; aspect-ratio:1; border-radius:18px; overflow:hidden; border:1px solid var(--line); touch-action:none; background:#111; }
+  canvas { width:100%; height:100%; display:block; }
+  .badge { position:absolute; left:10px; top:10px; font-size:12px; font-weight:800; background:rgba(0,0,0,.45); padding:4px 8px; border-radius:8px; pointer-events:none; }
+  label.s { display:grid; grid-template-columns: 96px 1fr 52px; gap:8px; align-items:center; font-size:13px; color:var(--dim); margin:6px 0; }
+  label.s output { text-align:right; color:var(--ink); font-weight:700; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .chk { font-size:13px; color:var(--dim); display:flex; gap:6px; align-items:center; }
+  textarea { width:100%; height:110px; background:#000; color:#9f9; border:1px solid var(--line); border-radius:10px; font:11px ui-monospace,monospace; }
+  .hint { font-size:12.5px; color:var(--dim); line-height:1.45; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#ffd23f; margin-left:6px; vertical-align:middle; }
+  .file input { display:none; }
+</style>
+</head>
+<body>
+  <h1>Rig Tool</h1>
+  <div class="sub">Shape and attach each bug's glowing rear. Changes show up in the game on this device right away.</div>
+
+  <div class="row">
+    <select id="set"></select>
+    <button id="prev">‹</button><select id="bug"></select><button id="next">›</button>
+  </div>
+
+  <div class="stage" id="stage"><canvas id="cv"></canvas><div class="badge" id="badge"></div></div>
+
+  <div class="seg" style="margin-top:8px">
+    <button data-mode="joint" class="on">Move joint</button>
+    <button data-mode="rear">Move rear</button>
+    <button data-mode="corners">Corners</button>
+    <button data-mode="ref">Reference</button>
+  </div>
+  <div class="hint" id="modeHint" style="margin-top:6px"></div>
+  <div class="row">
+    <span class="chk"><input type="checkbox" id="guides" checked> guides</span>
+    <span class="chk"><input type="checkbox" id="pulse"> animate growth</span>
+    <span class="chk"><input type="checkbox" id="behind"> rear behind body</span>
+  </div>
+  <label class="s">Growth preview <input type="range" id="fill" min="0" max="125" value="60"><output id="fillO"></output></label>
+
+  <h3>Placement</h3>
+  <label class="s">Rear size <input type="range" id="scale" min="5" max="150" step="0.5"><output id="scaleO"></output></label>
+  <label class="s">Tilt <input type="range" id="rot" min="-45" max="45" step="1"><output id="rotO"></output></label>
+  <label class="s">Grow from <input type="range" id="g0" min="30" max="150" step="1"><output id="g0O"></output></label>
+  <label class="s">Grow to <input type="range" id="g1" min="60" max="220" step="1"><output id="g1O"></output></label>
+
+  <h3>Shape (stretch / skew)</h3>
+  <label class="s">Width <input type="range" id="sx" min="40" max="200" step="1"><output id="sxO"></output></label>
+  <label class="s">Height <input type="range" id="sy" min="40" max="200" step="1"><output id="syO"></output></label>
+  <label class="s">Skew <input type="range" id="skew" min="-60" max="60" step="1"><output id="skewO"></output></label>
+  <label class="s">Taper tail <input type="range" id="taper" min="-60" max="80" step="1"><output id="taperO"></output></label>
+  <label class="s">Lift tail <input type="range" id="lift" min="-50" max="50" step="1"><output id="liftO"></output></label>
+  <div class="row"><button id="resetShape">Reset shape</button></div>
+
+  <h3>Body cut</h3>
+  <div class="row"><span class="chk"><input type="checkbox" id="cut"> cut away the body's own back half</span></div>
+  <label class="s">Cut height <input type="range" id="thick" min="0" max="70" step="0.5"><output id="thickO"></output></label>
+  <label class="s">Cut position <input type="range" id="cutY" min="0" max="100" step="0.5"><output id="cutYO"></output></label>
+  <label class="s">Cut length <input type="range" id="cutLen" min="10" max="100" step="1"><output id="cutLenO"></output></label>
+
+  <h3>Reference (optional)</h3>
+  <div class="hint">Load your GROW frame (or any art) to match against. It shows faded behind the bug; use <b>Reference</b> mode to drag and pinch it into place.</div>
+  <div class="row">
+    <label class="file">Load image<input type="file" id="refFile" accept="image/*"></label>
+    <span class="chk"><input type="checkbox" id="refFlip" checked> flip</span>
+    <button id="refClear">Remove</button>
+  </div>
+  <label class="s">Opacity <input type="range" id="refOp" min="0" max="100" value="45"><output id="refOpO">45%</output></label>
+
+  <h3>Save</h3>
+  <div class="row">
+    <button id="reset">Reset this bug</button>
+    <button id="resetAll">Reset all</button>
+    <button class="primary" id="export">Export rig.json</button>
+  </div>
+  <textarea id="out" readonly placeholder="Exported rig.json appears here. Put it in sprites/rig.json in your repo to make it permanent for everyone."></textarea>
+  <div class="row"><button id="copy">Copy</button><button id="download">Download file</button><a href="index.html" style="color:var(--dim);font-size:13px;margin-left:auto">Back to game</a></div>
+
+<script src="js/warp.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const KEY = 'gb.rig2';
+let DB = null, BASE = {}, OVR = {}, img = {}, mode = 'joint', fill = 0.6;
+let bakeCache = { key: '', baked: null }, REF = { img: null, x: 0.5, y: 0.5, s: 1 };
+try { OVR = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { OVR = {}; }
+
+const HINTS = {
+  joint: 'Drag to slide the joint (and the cut) along the body. Pinch to resize the rear.',
+  rear: 'Drag to slide only the rear against the joint. Pinch to resize.',
+  corners: 'Drag the yellow corner handles to stretch, skew or bend the rear freely (like Free Transform).',
+  ref: 'Drag and pinch the faded reference image to line it up with the bug.'
+};
+const setKey = () => $('set').value, bugKey = () => $('bug').value;
+const rigOf = (s, b) => { const r = Object.assign({}, (BASE[s] || {})[b] || {}, (OVR[s] || {})[b] || {}); r.shape = Object.assign({}, r.shape || {}); return r; };
+function setOvr(patch) {
+  const s = setKey(), b = bugKey(), cur = rigOf(s, b);
+  if (patch.shape) patch.shape = Object.assign({}, cur.shape, patch.shape);
+  OVR[s] = OVR[s] || {}; OVR[s][b] = Object.assign({}, cur, patch);
+  localStorage.setItem(KEY, JSON.stringify(OVR));
+  syncUI(); draw();
+}
+function frontFile(s, b) { return (DB.anims || {})[s] ? `${b}-idle.png` : `${b}-front.png`; }
+function loadImgs() {
+  const s = setKey(), b = bugKey(), key = s + '/' + b;
+  if (img[key]) { draw(); return; }
+  const f = new Image(), r = new Image(); let n = 0;
+  const done = () => { if (++n === 2) { img[key] = { f, r }; draw(); } };
+  f.onload = r.onload = done; f.onerror = r.onerror = done;
+  f.src = `sprites/${s}/${frontFile(s, b)}`; r.src = `sprites/${s}/${b}-rear.png`;
+}
+function resize() { const d = Math.min(2, devicePixelRatio || 1); cv.width = cv.height = Math.round($('stage').clientWidth * d); draw(); }
+
+// same math as the game
+function layout(rg, I) {
+  const C = cv.width, w = C * 0.62, ox = C * 0.3, oy = C * 0.08;
+  const g = rg.grow[0] + (rg.grow[1] - rg.grow[0]) * Math.min(1.25, fill);
+  const rw = w * rg.scale * g, jx = ox + rg.joint[0] * w, jy = oy + rg.joint[1] * w, a = (rg.rot || 0) * Math.PI / 180;
+  const sk = JSON.stringify(rg.shape) + setKey() + bugKey();
+  if (bakeCache.key !== sk && I) bakeCache = { key: sk, baked: bakeWarp(I.r, rg.shape) };
+  const M = bakeCache.baked ? bakeCache.baked.M : 1, A = warpAnchor(rg.shape, M, rg.anchor[0], rg.anchor[1]);
+  return { C, w, ox, oy, rw, dw: rw * M, M, A, jx, jy, a };
+}
+function cornerPositions(rg, L) {
+  // warped corners (source units) -> canvas px, through the same transform the rear is drawn with
+  const C = warpCorners(rg.shape), o = (L.M - 1) / 2;
+  return C.map(([u, v]) => {
+    const bx = (u + o) / L.M, by = (v + o) / L.M, lx = (bx - L.A[0]) * L.dw, ly = (by - L.A[1]) * L.dw;
+    return [L.jx + lx * Math.cos(L.a) - ly * Math.sin(L.a), L.jy + lx * Math.sin(L.a) + ly * Math.cos(L.a)];
+  });
+}
+function draw() {
+  if (!DB) return;
+  const s = setKey(), b = bugKey(), I = img[s + '/' + b], rg = rigOf(s, b), C = cv.width, d = C / 360;
+  const g = ctx.createLinearGradient(0, 0, 0, C); g.addColorStop(0, '#1b2a4a'); g.addColorStop(1, '#2a1a10');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, C, C);
+  if (REF.img) {
+    ctx.save(); ctx.globalAlpha = $('refOp').value / 100;
+    const rw = C * 0.8 * REF.s, rh = rw * REF.img.height / REF.img.width;
+    ctx.translate(REF.x * C, REF.y * C); if ($('refFlip').checked) ctx.scale(-1, 1);
+    ctx.drawImage(REF.img, -rw / 2, -rh / 2, rw, rh); ctx.restore();
+  }
+  if (!I || !rg.joint) return;
+  const L = layout(rg, I);
+  const fc = document.createElement('canvas'); fc.width = I.f.width; fc.height = I.f.height;
+  const fx = fc.getContext('2d'); fx.drawImage(I.f, 0, 0);
+  const cutY = rg.cutY !== undefined ? rg.cutY : rg.joint[1], cutLen = rg.cutLen || 0.6;
+  if (rg.cut) {
+    const w = fc.width; fx.globalCompositeOperation = 'destination-out';
+    fx.beginPath(); fx.ellipse(rg.joint[0] * w - w * cutLen, cutY * w, w * cutLen, rg.thick * w * 0.52, 0, 0, Math.PI * 2); fx.fill();
+  }
+  const rear = () => { ctx.save(); ctx.translate(L.jx, L.jy); ctx.rotate(L.a); ctx.drawImage(bakeCache.baked.canvas, -L.A[0] * L.dw, -L.A[1] * L.dw, L.dw, L.dw); ctx.restore(); };
+  if (rg.behind) rear();
+  ctx.drawImage(fc, L.ox, L.oy, L.w, L.w);
+  if (!rg.behind) rear();
+  if ($('guides').checked) {
+    ctx.strokeStyle = 'rgba(120,220,255,.8)'; ctx.lineWidth = 1.5 * d; ctx.setLineDash([5 * d, 5 * d]);
+    if (rg.cut) { ctx.beginPath(); ctx.ellipse(L.jx - L.w * cutLen, L.oy + cutY * L.w, L.w * cutLen, rg.thick * L.w * 0.52, 0, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.setLineDash([]); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2 * d;
+    ctx.beginPath(); ctx.moveTo(L.jx - 10 * d, L.jy); ctx.lineTo(L.jx + 10 * d, L.jy); ctx.moveTo(L.jx, L.jy - 10 * d); ctx.lineTo(L.jx, L.jy + 10 * d); ctx.stroke();
+  }
+  if (mode === 'corners') {
+    const P = cornerPositions(rg, L);
+    ctx.strokeStyle = 'rgba(255,210,63,.7)'; ctx.lineWidth = 1.5 * d;
+    ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
+    for (const p of P) { ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(p[0], p[1], 9 * d, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#000'; ctx.stroke(); }
+  }
+  $('badge').innerHTML = `${(DB.names || {})[s] || s} · ${b}${(OVR[s] || {})[b] ? '<span class="dot"></span> edited' : ''}`;
+}
+
+function syncUI() {
+  const rg = rigOf(setKey(), bugKey()); if (!rg.joint) return;
+  const sh = rg.shape;
+  const put = (id, v, txt) => { $(id).value = v; $(id + 'O').textContent = txt; };
+  put('scale', rg.scale * 100, (rg.scale * 100).toFixed(1));
+  put('rot', rg.rot || 0, (rg.rot || 0) + '°');
+  put('g0', rg.grow[0] * 100, Math.round(rg.grow[0] * 100) + '%');
+  put('g1', rg.grow[1] * 100, Math.round(rg.grow[1] * 100) + '%');
+  put('sx', (sh.sx ?? 1) * 100, Math.round((sh.sx ?? 1) * 100) + '%');
+  put('sy', (sh.sy ?? 1) * 100, Math.round((sh.sy ?? 1) * 100) + '%');
+  put('skew', (sh.skew || 0) * 100, Math.round((sh.skew || 0) * 100));
+  put('taper', (sh.taper || 0) * 100, Math.round((sh.taper || 0) * 100));
+  put('lift', (sh.lift || 0) * 100, Math.round((sh.lift || 0) * 100));
+  put('thick', rg.thick * 100, (rg.thick * 100).toFixed(1));
+  const cy = rg.cutY !== undefined ? rg.cutY : rg.joint[1]; put('cutY', cy * 100, (cy * 100).toFixed(1));
+  put('cutLen', (rg.cutLen || 0.6) * 100, Math.round((rg.cutLen || 0.6) * 100));
+  $('fillO').textContent = Math.round(fill * 100) + '%';
+  $('cut').checked = !!rg.cut; $('behind').checked = !!rg.behind;
+}
+
+// controls
+$('fill').oninput = e => { fill = e.target.value / 100; syncUI(); draw(); };
+$('scale').oninput = e => setOvr({ scale: e.target.value / 100 });
+$('rot').oninput = e => setOvr({ rot: +e.target.value });
+$('g0').oninput = e => { const r = rigOf(setKey(), bugKey()); setOvr({ grow: [e.target.value / 100, r.grow[1]] }); };
+$('g1').oninput = e => { const r = rigOf(setKey(), bugKey()); setOvr({ grow: [r.grow[0], e.target.value / 100] }); };
+for (const k of ['sx', 'sy', 'skew', 'taper', 'lift']) $(k).oninput = e => setOvr({ shape: { [k]: e.target.value / 100 } });
+$('resetShape').onclick = () => setOvr({ shape: { sx: 1, sy: 1, skew: 0, taper: 0, lift: 0, corners: [[0, 0], [0, 0], [0, 0], [0, 0]] } });
+$('thick').oninput = e => setOvr({ thick: e.target.value / 100 });
+$('cutY').oninput = e => setOvr({ cutY: e.target.value / 100 });
+$('cutLen').oninput = e => setOvr({ cutLen: e.target.value / 100 });
+$('cut').onchange = e => setOvr({ cut: e.target.checked });
+$('behind').onchange = e => setOvr({ behind: e.target.checked });
+$('guides').onchange = draw;
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+  mode = b.dataset.mode; document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
+  $('modeHint').textContent = HINTS[mode]; draw();
+});
+$('modeHint').textContent = HINTS.joint;
+
+// reference image
+$('refFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { REF = { img: im, x: 0.5, y: 0.5, s: 1 }; draw(); }; im.src = URL.createObjectURL(f); };
+$('refClear').onclick = () => { REF.img = null; draw(); };
+$('refOp').oninput = e => { $('refOpO').textContent = e.target.value + '%'; draw(); };
+$('refFlip').onchange = draw;
+
+// touch: drag / pinch, behaviour depends on mode
+const pts = new Map(); let pinch0 = 0, scale0 = 0, refS0 = 1, corner = -1;
+const toCanvas = e => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); scale0 = rigOf(setKey(), bugKey()).scale; refS0 = REF.s; corner = -1; }
+  if (mode === 'corners' && pts.size === 1) {
+    const rg = rigOf(setKey(), bugKey()), I = img[setKey() + '/' + bugKey()]; if (!I) return;
+    const P = cornerPositions(rg, layout(rg, I)), [px, py] = toCanvas(e);
+    let best = -1, bd = cv.width * 0.12;
+    P.forEach((p, i) => { const dd = Math.hypot(p[0] - px, p[1] - py); if (dd < bd) { bd = dd; best = i; } });
+    corner = best;
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  const p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const k = cv.width / cv.clientWidth;
+  if (pts.size >= 2) {
+    const [a, b] = [...pts.values()], dd = Math.hypot(a.x - b.x, a.y - b.y); if (!pinch0) return;
+    if (mode === 'ref') { REF.s = Math.max(0.1, refS0 * dd / pinch0); draw(); } else setOvr({ scale: Math.max(0.05, scale0 * dd / pinch0) });
+    return;
+  }
+  if (mode === 'ref') { REF.x += dx * k / cv.width; REF.y += dy * k / cv.width; draw(); return; }
+  const rg = rigOf(setKey(), bugKey()), L = layout(rg, img[setKey() + '/' + bugKey()]);
+  const c = Math.cos(-L.a), s = Math.sin(-L.a), ux = (dx * c - dy * s) * k, uy = (dx * s + dy * c) * k;
+  if (mode === 'joint') {
+    const cy = rg.cutY !== undefined ? rg.cutY : rg.joint[1];
+    setOvr({ joint: [rg.joint[0] + dx * k / L.w, rg.joint[1] + dy * k / L.w], cutY: cy + dy * k / L.w });
+  } else if (mode === 'rear') setOvr({ anchor: [rg.anchor[0] - ux / L.rw, rg.anchor[1] - uy / L.rw] });
+  else if (mode === 'corners' && corner >= 0) {
+    const cs = (rg.shape.corners || [[0, 0], [0, 0], [0, 0], [0, 0]]).map(q => q.slice());
+    cs[corner] = [cs[corner][0] + ux / L.rw, cs[corner][1] + uy / L.rw];
+    setOvr({ shape: { corners: cs } });
+  }
+});
+const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; if (!pts.size) corner = -1; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+// pickers
+function fillBugs() {
+  const s = setKey(), cur = bugKey();
+  $('bug').innerHTML = Object.keys(BASE[s] || {}).map(b => `<option value="${b}">${b}${(OVR[s] || {})[b] ? ' •' : ''}</option>`).join('');
+  if (cur && (BASE[s] || {})[cur]) $('bug').value = cur;
+}
+$('set').onchange = () => { fillBugs(); syncUI(); loadImgs(); };
+$('bug').onchange = () => { syncUI(); loadImgs(); };
+const step = d => { const o = $('bug').options, i = ($('bug').selectedIndex + d + o.length) % o.length; $('bug').selectedIndex = i; syncUI(); loadImgs(); };
+$('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+
+$('reset').onclick = () => { const s = setKey(), b = bugKey(); if (OVR[s]) delete OVR[s][b]; localStorage.setItem(KEY, JSON.stringify(OVR)); fillBugs(); syncUI(); draw(); };
+$('resetAll').onclick = () => { if (!confirm('Clear all your rig tweaks on this device?')) return; OVR = {}; localStorage.removeItem(KEY); fillBugs(); syncUI(); draw(); };
+function merged() {
+  const out = JSON.parse(JSON.stringify(BASE));
+  for (const s in OVR) for (const b in OVR[s]) { out[s] = out[s] || {}; out[s][b] = Object.assign({}, out[s][b] || {}, OVR[s][b]); }
+  const r4 = v => +(+v).toFixed(4);
+  for (const s in out) for (const b in out[s]) {
+    const r = out[s][b];
+    r.joint = r.joint.map(r4); r.anchor = r.anchor.map(r4); r.scale = r4(r.scale); r.thick = r4(r.thick);
+    if (r.cutY !== undefined) r.cutY = r4(r.cutY); if (r.cutLen !== undefined) r.cutLen = r4(r.cutLen);
+    r.grow = r.grow.map(r4);
+    if (r.shape) { for (const k in r.shape) if (typeof r.shape[k] === 'number') r.shape[k] = r4(r.shape[k]); if (r.shape.corners) r.shape.corners = r.shape.corners.map(p => p.map(r4)); if (warpIsIdentity(r.shape)) delete r.shape; }
+  }
+  return JSON.stringify(out, null, 1);
+}
+$('export').onclick = () => { $('out').value = merged(); $('out').scrollIntoView({ behavior: 'smooth' }); };
+$('copy').onclick = async () => { if (!$('out').value) $('out').value = merged(); try { await navigator.clipboard.writeText($('out').value); } catch (e) { $('out').select(); document.execCommand('copy'); } $('copy').textContent = 'Copied!'; setTimeout(() => $('copy').textContent = 'Copy', 1500); };
+$('download').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([merged()], { type: 'application/json' })); a.download = 'rig.json'; a.click(); };
+
+function tick(t) {
+  if ($('pulse').checked) { fill = 0.625 + Math.sin(t / 700) * 0.625; $('fill').value = fill * 100; $('fillO').textContent = Math.round(fill * 100) + '%'; draw(); }
+  requestAnimationFrame(tick);
+}
+Promise.all([fetch('sprites/sprites.json').then(r => r.json()), fetch('sprites/rig.json').then(r => r.json())]).then(([db, rig]) => {
+  DB = db; BASE = rig;
+  $('set').innerHTML = Object.keys(BASE).map(s => `<option value="${s}">${(db.names || {})[s] || s}</option>`).join('');
+  if (BASE.setD) $('set').value = 'setD';
+  fillBugs(); syncUI(); resize(); loadImgs(); requestAnimationFrame(tick);
+}).catch(() => { document.body.insertAdjacentHTML('beforeend', '<p class="hint">Open this page from your GitHub Pages site. Browsers block it when opened as a local file.</p>'); });
+addEventListener('resize', resize);
+</script>
+</body>
+</html>

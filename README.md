@@ -22,6 +22,7 @@ A mobile-first puzzle-bust web game. Bugs drop into a garden and tunnel through 
   - ★6 Spark power: make any bug glow instantly.
   - ★15 Daily Garden: a new seeded garden every day, with your daily best.
   - ★24 Seed Bomb power: drop a bomb anywhere.
+  - ★30 Bug Skins: switch any bug between Classic, Retro, Shiny and Toon looks (Levels → Bug Skins).
   - ★36 Nectar Lure power: plant nectar to steer bugs.
   - ★50 Rainbow Trails.
   - ★70 Golden Bursts.
@@ -50,6 +51,9 @@ Freeze frames and a zoom punch on big busts, color flashes, light bursts with ra
 | Bombardier | Level 6 | Its bust sprays a long line out of its rear. Aim it by flinging it. Chews wood. |
 | Queen Ant | Level 11 | Slow and huge. Bursts into three new ants. |
 | Dust Moth | Level 16 | Flies. Its dust makes nearby bugs glow instantly, setting up chains. |
+| Caterpillar | Level 21 | Eats fast. If its glow runs out it turns into a Dust Moth instead of flying away. |
+| Rock Snail | Level 26 | Very slow, can't be eaten or knocked around, huge blast. |
+| Scorpion | Level 31 | Apex hunter. Its sting takes down bugs a bit bigger than itself; its tail glows as it charges. |
 
 ## Ground tiers
 - **Soft** (soil, leaves, berries, flowers, mushrooms): anyone can eat.
@@ -57,7 +61,7 @@ Freeze frames and a zoom punch on big busts, color flashes, light bursts with ra
 - **Rock** (pebbles, boulders): huge bugs or big beetles, or a bust.
 
 ## Art
-Bugs are drawn in code as glossy cartoon characters (side view, with live faces that blink, chomp and react). To use painted art instead, see `sprites/README.md`.
+Bugs use painted, animated sprites (idle, blink, eat, jump, bust) with glowing rears attached by a per-bug rig; tune it with `rig-tool.html`. The original code-drawn look is still available as the **Toon** skin. See `sprites/README.md`.
 
 ## Settings & audio
 Sound, Music and Effects (Full/Lite) toggles on the main menu and pause screen. Lite tones down shake, flashes, zoom and freeze frames. Background music is generated live and changes key per world; hi-hats join in during combos.

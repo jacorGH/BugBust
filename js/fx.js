@@ -1,7 +1,7 @@
 'use strict';
 // Particles, shockwave rings, floating text, moths, screen shake.
 class FX {
-  constructor() { this.p = []; this.rings = []; this.texts = []; this.moths = []; this.bursts = []; this.shake = 0; this.lightning = null; }
+  constructor() { this.p = []; this.rings = []; this.texts = []; this.moths = []; this.bursts = []; this.sprites = []; this.shake = 0; this.lightning = null; }
 
   shards(x, y, color, n, power) {
     for (let i = 0; i < n; i++) {
@@ -31,6 +31,7 @@ class FX {
         s: 1.2 + Math.random() * 2.2, c: color });
     }
   }
+  sprite(img, x, y, size, max = 0.32) { this.sprites.push({ img, x, y, size, life: 0, max }); }
   ring(x, y, r, color, max = 0.45) { this.rings.push({ x, y, r, life: 0, max, c: color }); }
   text(x, y, str, color = '#fff', size = 18, max = 1.1, key = null) {
     if (key) this.texts = this.texts.filter(t => t.key !== key);
@@ -80,7 +81,7 @@ class FX {
       if (q.rot !== undefined) q.rot += q.vr * dt;
     }
     if (P.length > 1400) P.splice(0, P.length - 1400);
-    for (const L of [this.rings, this.texts, this.moths, this.bursts]) {
+    for (const L of [this.rings, this.texts, this.moths, this.bursts, this.sprites]) {
       for (let i = L.length - 1; i >= 0; i--) { L[i].life += dt; if (L[i].life >= L[i].max) L.splice(i, 1); }
     }
     for (const t of this.texts) t.y -= 38 * dt;
@@ -115,6 +116,12 @@ class FX {
       c.fill();
     }
     c.globalCompositeOperation = 'source-over';
+    for (const s of this.sprites) {
+      const t = s.life / s.max, k = 0.7 + t * 0.7;
+      c.globalAlpha = t < 0.5 ? 1 : 1 - (t - 0.5) * 2;
+      c.drawImage(s.img, s.x - s.size * k / 2, s.y - s.size * k / 2, s.size * k, s.size * k);
+    }
+    c.globalAlpha = 1;
     for (const q of this.p) {
       const a = 1 - q.life / q.max;
       if (q.k === 0) {
