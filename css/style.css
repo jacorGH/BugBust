@@ -93,7 +93,7 @@ html, body {
 .card h2 { margin: 0 0 14px; font-size: 26px; font-weight: 900; }
 .logo { line-height: 0.95; margin: 4px 0 12px; }
 .logo-top {
-  font-size: 46px; font-weight: 900; letter-spacing: -0.01em;
+  display: inline-block; font-size: 52px; font-weight: 900; letter-spacing: -0.01em;
   background: linear-gradient(100deg, var(--ruby), var(--topaz) 35%, var(--emerald) 60%, var(--sapphire) 80%, var(--amethyst));
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.5));
@@ -134,3 +134,7 @@ html, body {
 .stats div.total { border-bottom: 0; font-size: 18px; }
 .stats div.total b { color: #ffd23f; }
 .stats div.tip { display: block; border: 0; font-size: 13.5px; text-align: center; padding-top: 12px; }
+.dex { text-align: left; margin: 4px 0 6px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.05); font-size: 13.5px; color: var(--dim); }
+.dex div { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.dex b { color: var(--ink); }
+.dex i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); flex: none; }

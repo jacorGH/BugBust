@@ -2,7 +2,7 @@
 // Tiny synthesized sound effects (no audio files needed)
 const Sfx = (() => {
   let ac = null, master = null, noiseBuf = null, lastMunch = 0;
-  let muted = Store.get('jb.mute', false);
+  let muted = Store.get('gb.mute', false);
 
   function unlock() {
     if (!ac) {
@@ -50,7 +50,7 @@ const Sfx = (() => {
     get muted() { return muted; },
     toggle() {
       muted = !muted;
-      Store.set('jb.mute', muted);
+      Store.set('gb.mute', muted);
       if (master) master.gain.value = muted ? 0 : 0.6;
       return muted;
     },
@@ -68,6 +68,7 @@ const Sfx = (() => {
     },
     chain(n) { tone(520 + n * 140, 0.22, 'sine', 0.16); tone(780 + n * 210, 0.2, 'sine', 0.08, null, 0.05); },
     ripe() { tone(988, 0.25, 'sine', 0.11); tone(1480, 0.32, 'sine', 0.07, null, 0.07); },
+    chomp() { noise(0.08, 0.3, 500, 1.5); tone(180, 0.15, 'square', 0.08, 90); },
     gulp() { tone(280, 0.2, 'sine', 0.26, 105); },
     drop() { tone(700, 0.09, 'sine', 0.09, 420); },
     boop() { tone(430, 0.1, 'square', 0.05, 680); },

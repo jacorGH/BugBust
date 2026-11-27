@@ -6,9 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Jewelbug">
+  <meta name="apple-mobile-web-app-title" content="Grubburst">
   <meta name="theme-color" content="#0b0a12">
-  <title>Jewelbug Bust</title>
+  <title>Grubburst</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -37,8 +37,8 @@
   <div class="overlay" id="menu">
     <div class="card">
       <div class="logo">
-        <div class="logo-top">Jewelbug</div>
-        <div class="logo-bot">BUST!</div>
+        <div class="logo-top">Grub</div>
+        <div class="logo-bot">BURST!</div>
       </div>
       <p class="tag">Feed the bugs. Watch them glow.<br>Pop them to clear the garden.</p>
       <button class="btn primary" id="btnPlay">Play</button>
@@ -53,15 +53,22 @@
       <h2>How to Play</h2>
       <ul>
         <li><b>Tap empty space</b> to drop the next bug right there.</li>
-        <li>Bugs <b>tunnel</b> through leaves, soil and objects, growing as they eat.</li>
-        <li>Bugs of the <b>same color</b> gobble each other into one bigger bug.</li>
-        <li>When a bug <b>glows</b>, tap it to <b>BUST</b>. Bigger bugs blast bigger holes.</li>
+        <li>Bugs <b>tunnel</b> and eat. Their <b>rear swells and glows</b> brighter as they fill up.</li>
+        <li>When a rear is <b>fully glowing</b>, tap the bug to <b>BURST</b> it. Bigger rear, bigger blast.</li>
         <li>A blast sets off other glowing bugs nearby: <b>chains</b> score more.</li>
+        <li>Same bugs <b>merge</b>. Bigger bugs <b>eat</b> smaller bugs of other kinds.</li>
         <li><b>Drag</b> a bug to fling it. Tap a bug that isn't glowing to make it hop.</li>
-        <li><b>Pebbles</b> can't be eaten. Only a bust breaks them.</li>
+        <li>Soil and leaves are easy. <b>Wood</b> needs a big bug. <b>Rock</b> needs a huge one, or a burst.</li>
         <li>Don't wait too long: glowing bugs <b>fly away</b> when their ring runs out.</li>
         <li>Clear the goal % before you run out of bugs. Leftover bugs are bonus points.</li>
       </ul>
+      <div class="dex">
+        <div><i style="--c:#ffb43a"></i><b>Glowgrub</b> steady digger</div>
+        <div><i style="--c:#ff4a3d"></i><b>Ember Ant</b> fast, small pop</div>
+        <div><i style="--c:#2fd3ff"></i><b>Rhino Beetle</b> chews wood &amp; rock</div>
+        <div><i style="--c:#c6ff3a"></i><b>Firefly</b> flies, never falls</div>
+        <div><i style="--c:#d05cff"></i><b>Glow Spider</b> hunts other bugs</div>
+      </div>
       <button class="btn primary" id="btnHowBack">Got it</button>
     </div>
   </div>
