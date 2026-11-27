@@ -1,1 +1,18 @@
-[]
+[
+ "setB/grub-front.png",
+ "setB/grub-rear.png",
+ "setB/ant-front.png",
+ "setB/ant-rear.png",
+ "setB/beetle-front.png",
+ "setB/beetle-rear.png",
+ "setB/firefly-front.png",
+ "setB/firefly-rear.png",
+ "setB/spider-front.png",
+ "setB/spider-rear.png",
+ "setA/bombard-front.png",
+ "setA/bombard-rear.png",
+ "setB/queen-front.png",
+ "setB/queen-rear.png",
+ "setA/moth-front.png",
+ "setA/moth-rear.png"
+]

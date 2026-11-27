@@ -15,7 +15,7 @@ const SPECIES = [
     blurb: 'Hunter! Pounces on other bugs its size.' },
   { id: 'bombard', name: 'Bombardier', c: '#ff7a1a', skin: '#2f9a52', head: '#ff6a1a', ripe: 1.1, max: 95, speed: 0.85, bite: 0.95, gain: 1.0, blast: 1.0, legs: 3, legLen: 0.8, chewer: true,
     blurb: 'Sprays a long blast out of its rear. Aim it!' },
-  { id: 'queen', name: 'Queen Ant', c: '#ff8fc8', skin: '#ff5fa8', head: '#f24896', ripe: 1.4, max: 115, speed: 0.6, bite: 1.0, gain: 1.0, blast: 1.05, legs: 3, legLen: 1.0,
+  { id: 'queen', name: 'Queen Ant', c: '#ffc94a', skin: '#ff5fa8', head: '#f24896', ripe: 1.4, max: 115, speed: 0.6, bite: 1.0, gain: 1.0, blast: 1.05, legs: 3, legLen: 1.0,
     blurb: 'Slow and huge. Bursts into three new ants.' },
   { id: 'moth', name: 'Dust Moth', c: '#9fb4ff', skin: '#a9a2ee', head: '#958ce6', ripe: 0.9, max: 70, speed: 1.05, bite: 0.85, gain: 1.0, blast: 0.85, legs: 3, legLen: 0.55, flies: true, bigWings: true,
     blurb: 'Its dust makes nearby bugs glow instantly.' }
@@ -58,10 +58,22 @@ const CUSTOM = {};
 function loadCustomSprites() {
   fetch('sprites/sprites.json').then(r => r.ok ? r.json() : []).then(list => {
     for (const file of list) {
-      const m = /^([a-z]+)-(front|rear)\.png$/.exec(file); if (!m) continue;
+      const m = /(?:^|\/)([a-z]+)-(front|rear)\.png$/.exec(file); if (!m) continue;
       const si = SPECIES.findIndex(sp => sp.id === m[1]); if (si < 0) continue;
       const img = new Image();
-      img.onload = () => { (CUSTOM[si] = CUSTOM[si] || {})[m[2]] = img; };
+      img.onload = () => {
+        const slot = (CUSTOM[si] = CUSTOM[si] || {});
+        if (m[2] === 'front') { slot.front = img; return; }
+        // rears: pre-make dimmer copies so they still "charge up" as the bug eats
+        slot.rear = [];
+        for (let l = 0; l < ABD_LEVELS; l++) {
+          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+          const x = cv.getContext('2d'); x.drawImage(img, 0, 0);
+          const dim = (1 - l / (ABD_LEVELS - 1)) * 0.55;
+          if (dim > 0) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = `rgba(12,6,20,${dim.toFixed(2)})`; x.fillRect(0, 0, cv.width, cv.height); }
+          slot.rear.push(cv);
+        }
+      };
       img.src = 'sprites/' + file;
     }
   }).catch(() => { /* no custom sprites: use the drawn ones */ });
@@ -495,16 +507,15 @@ class Bug {
         if (!far) { c.fillStyle = shade(legCol, -0.2); c.beginPath(); c.ellipse(fx + u * 0.04, fy, lw * 0.75, lw * 0.5, 0, 0, TAU); c.fill(); }
       }
     };
-    legs(true);
+    const cu = CUSTOM[this.si], painted = !!(cu && cu.front);
+    if (!painted) legs(true);
     // glowing rear
     const lvl = this.ripe ? ABD_LEVELS - 1 : Math.min(ABD_LEVELS - 2, Math.floor(f * (ABD_LEVELS - 1)));
-    const sx = ar / ABD_A, cu = CUSTOM[this.si];
+    const sx = ar / ABD_A;
     if (cu && cu.rear) {
-      const w = ar * 2.3;
-      c.drawImage(cu.rear, rearX - w / 2, -w / 2, w, w);
-      c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.15 + f * 0.45;
-      c.drawImage(GLOW[this.si], rearX - ar, -ar, ar * 2, ar * 2);
-      c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+      const w = ar * 2.35;
+      c.drawImage(cu.rear[lvl], rearX - w / 2, -w / 2, w, w);
+      if (f > 0.5) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = (f - 0.5) * 0.5; c.drawImage(GLOW[this.si], rearX - ar, -ar, ar * 2, ar * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
     } else c.drawImage(ABD[this.si][lvl], rearX - (ABD_S / 2) * sx, -(ABD_S / 2) * sx, ABD_S * sx, ABD_S * sx);
     if (this.ripe) {
       c.globalCompositeOperation = 'lighter';
@@ -513,7 +524,7 @@ class Bug {
       c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     }
     // wings over the rear (moth, firefly)
-    if (sp.bigWings || sp.flies) {
+    if (!painted && (sp.bigWings || sp.flies)) {
       const flap = this.state === 'fly' || this.state === 'air' ? Math.sin(this.t * (sp.bigWings ? 14 : 30)) : -0.6;
       const wl = sp.bigWings ? 1.25 : 0.95;
       c.fillStyle = sp.bigWings ? 'rgba(205,210,250,0.82)' : 'rgba(220,240,255,0.42)';
@@ -525,9 +536,15 @@ class Bug {
     }
     // head + thorax, drawn big: these are characters, the face sells it
     const uf = u * 1.32, fs = uf / SPR_U;
-    if (cu && cu.front) { const w = uf * 3.2; c.drawImage(cu.front, -w * 0.35, -w * 0.6, w, w); }
+    if (painted) {
+      // painted art: a little walk bob and lean instead of animated legs
+      const w = uf * 3.5, bob = moving ? Math.abs(Math.sin(ph)) * uf * 0.06 : 0, lean = moving ? Math.sin(ph) * 0.04 : 0;
+      c.save(); c.translate(0, -bob); c.rotate(lean);
+      c.drawImage(cu.front, -w * 0.35, -w * 0.6, w, w);
+      c.restore();
+    }
     else { c.drawImage(FRONT[this.si], -SPR_OX * fs, -SPR_OY * fs, SPR_W * fs, SPR_H * fs); this.drawFace(c, uf); }
-    legs(false);
+    if (!painted) legs(false);
     if (this.flash > 0 || this.primed) {
       c.globalCompositeOperation = 'lighter';
       c.fillStyle = `rgba(255,255,255,${this.primed ? 0.6 : this.flash * 0.6})`;

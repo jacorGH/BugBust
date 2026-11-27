@@ -1,4 +1,15 @@
-# Custom bug sprites (optional)
+# Bug sprites
+
+**Active now:** your painted sets. `setA/` and `setB/` hold all 16 pieces from each sheet (already cut out, flipped to face right and sized for the game). `sprites.json` picks which file each bug uses:
+
+- From set B: grub, ant, beetle, firefly, spider, queen
+- From set A: bombardier (nozzle rear), moth (lavender rear)
+
+To swap a bug to the other set, change its two lines in `sprites.json`, e.g. `"setB/queen-front.png"` → `"setA/queen-front.png"`. Remove a bug's lines to go back to the drawn version.
+
+---
+
+# Custom bug sprites (format)
 
 The game draws every bug in code. You can replace any bug's look with painted art (yours, an artist's, or AI-generated and touched up).
 
