@@ -1,5 +1,5 @@
 'use strict';
-// Grubburst — main game: levels, loop, input, UI.
+// BugBust — main game: levels, loop, input, UI.
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -11,7 +11,7 @@ const UI = {
   btnPlay: $('btnPlay'), btnNew: $('btnNew'), btnHow: $('btnHow'), btnHowBack: $('btnHowBack'),
   btnPause: $('btnPause'), btnResume: $('btnResume'), btnRestart: $('btnRestart'), btnSound: $('btnSound'), btnQuit: $('btnQuit'),
   resTitle: $('resTitle'), resStars: $('resStars'), resStats: $('resStats'), btnNext: $('btnNext'), btnResMenu: $('btnResMenu'),
-  menuBest: $('menuBest')
+  menuBest: $('menuBest'), combo: $('combo'), comboText: $('comboText'), comboBar: $('comboBar')
 };
 
 const DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -25,6 +25,8 @@ const G = {
   terrain: null, cfg: null, bugs: [], fx: new FX(), pending: [],
   supply: 0, dangler: null, danglerCD: 0, hudBottom: 60,
   endT: 0, clearT: 0, resultShown: false, chainBest: 0, drag: null, time: 0,
+  items: [], queue: [], combo: 0, comboT: 0, comboBest: 0, hitStop: 0, slowT: 0,
+  punch: { v: 0, x: 0, y: 0 }, flash: { a: 0, c: '#fff' }, milestone: 0, moteT: 0,
   ripeMass() {
     if (this.terrain && this.terrain.softCount < 40) return 0; // nothing left to eat: everyone is ready
     return this.supply > 0 ? 45 : 26;                          // last bugs ripen sooner
@@ -32,7 +34,7 @@ const G = {
   onRipe(b) {
     sfx('ripe');
     this.fx.sparks(b.x, b.y, SPECIES[b.si].c, 14, 90);
-    this.fx.text(b.x, b.y - b.r - 12, 'RIPE!', SPECIES[b.si].c, 15, 0.9);
+    if (this.fx.texts.length < 6) this.fx.text(b.x, b.y - b.r - 12, 'RIPE!', SPECIES[b.si].c, 15, 0.9);
     hint('ripe', 'Tap a glowing bug to BUST it!', 'Bigger bugs blast bigger holes');
   },
   onEat(b, n) {
@@ -71,6 +73,8 @@ function levelConfig(n, area) {
   const wood = Math.round(Math.min(3 + n, 12) * sk), roots = Math.min(1 + Math.floor(n / 2), 5);
   return {
     n, theme: THEMES[(n - 1) % THEMES.length], species, rocks, wood, roots,
+    pods: Math.round((n < 2 ? 1 : Math.min(2 + Math.floor(n / 2), 6)) * sk),
+    nectar: Math.round((2 + (n > 3 ? 1 : 0)) * sk),
     objects: Math.round((6 + Math.min(n, 8)) * sk),
     supply: Math.round((16 + species.length * 0.8 + rocks * 0.2 + wood * 0.1) * k),
     goal: Math.min(0.82 + n * 0.008, 0.92),
@@ -81,16 +85,41 @@ function levelConfig(n, area) {
 }
 
 // ---------- sizing ----------
+// Measure what's actually visible. On iPhone, innerHeight / 100% can include space
+// behind Safari's toolbar or the home indicator, which pushed the bottom off screen.
+const safeProbe = document.createElement('div');
+safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden';
+document.body.appendChild(safeProbe);
+let SAFE_B = 0, PH = 0; // bottom safe inset, playable height
+
 function resize() {
-  CW = window.innerWidth; CH = window.innerHeight;
+  const vv = window.visualViewport;
+  CW = Math.round(vv ? Math.min(vv.width, window.innerWidth) : window.innerWidth);
+  CH = Math.round(vv ? Math.min(vv.height, window.innerHeight) : window.innerHeight);
+  const de = document.documentElement;
+  if (de.clientHeight > 0) CH = Math.min(CH, de.clientHeight);
+  document.body.style.height = CH + 'px';
+  document.body.style.width = CW + 'px';
+  SAFE_B = Math.min(40, safeProbe.offsetHeight || 0);
+  PH = CH - SAFE_B;
   canvas.width = Math.round(CW * DPR); canvas.height = Math.round(CH * DPR);
   canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px';
+  buildVignette();
   fitView();
 }
 function fitView() {
   if (!G.terrain) { view.s = 1; view.ox = view.oy = 0; return; }
-  view.s = Math.min(CW / W(), CH / H());
-  view.ox = (CW - W() * view.s) / 2; view.oy = (CH - H() * view.s) / 2;
+  view.s = Math.min(CW / W(), PH / H());
+  view.ox = (CW - W() * view.s) / 2; view.oy = 0; // keep the top aligned with the HUD
+}
+let resizeT = 0;
+function onResize() {
+  const oldW = CW, oldH = CH;
+  resize();
+  // the menu's background scene just rebuilds to fit
+  if (G.demo && (Math.abs(oldW - CW) > 2 || Math.abs(oldH - CH) > 2)) {
+    clearTimeout(resizeT); resizeT = setTimeout(startDemo, 200);
+  }
 }
 
 // ---------- level flow ----------
@@ -98,19 +127,25 @@ function startLevel(n, demo = false) {
   G.level = n; G.demo = demo;
   const hb = UI.hud.getBoundingClientRect().bottom;
   G.hudBottom = hb > 0 ? hb : 60;
-  const top = Math.max(CH * 0.22, G.hudBottom + 84);
-  G.cfg = levelConfig(n, CW * (CH - top));
-  G.terrain = new Terrain(CW, CH, DPR, top, G.cfg, mulberry32(demo ? (Math.random() * 1e9) | 0 : n * 7919 + 13));
+  resize();
+  const top = Math.max(PH * 0.22, G.hudBottom + 84);
+  G.cfg = levelConfig(n, CW * (PH - top));
+  const seed = demo ? (Math.random() * 1e9) | 0 : n * 7919 + 13;
+  G.terrain = new Terrain(CW, PH, DPR, top, G.cfg, mulberry32(seed));
+  G.items = spawnItems(G.terrain, G.cfg, mulberry32(seed + 77));
   fitView();
   G.bugs = []; G.fx = new FX(); G.pending = [];
   G.supply = G.cfg.supply; G.dangler = null; G.danglerCD = 0.5;
   G.levelScore = 0; G.endT = 0; G.clearT = 0; G.resultShown = false; G.chainBest = 0; G.drag = null; G.time = 0;
+  G.combo = 0; G.comboT = 0; G.comboBest = 0; G.hitStop = 0; G.slowT = 0; G.punch.v = 0; G.flash.a = 0; G.milestone = 0;
+  G.queue = []; fillQueue();
   G.runStart = G.score;
   G.state = demo ? 'demo' : 'play';
   if (!demo) {
     showBanner(`Level ${n}`, `${G.cfg.theme.name} · clear ${Math.round(G.cfg.goal * 100)}%`);
     if (n === 1) setTimeout(() => hint('drop', 'Tap anywhere to drop a bug', 'Watch its rear glow as it eats'), 1800);
     if (n === 2) setTimeout(() => hint('pebble', 'Rocks need a huge bug or a BUST', 'Wood needs a big bug'), 3600);
+    if (n === 1) setTimeout(() => hint('pod', 'Hit spore pods with a blast', 'They explode too. Nectar makes bugs swell!'), 7000);
   }
   hudCache = {};
   updateHud();
@@ -119,13 +154,17 @@ function startDemo() { startLevel(1 + ((Math.random() * 6) | 0), true); }
 
 function aliveCount() { let n = 0; for (const b of G.bugs) if (!b.dead) n++; return n; }
 
-function newDangler() {
+function pickSpecies() {
   const list = G.cfg.species, alive = G.bugs.filter(b => !b.dead && list.includes(b.si));
-  const si = alive.length && Math.random() < 0.4 ? alive[(Math.random() * alive.length) | 0].si : list[(Math.random() * list.length) | 0];
-  const bug = new Bug(0, 0, si);
+  return alive.length && Math.random() < 0.35 ? alive[(Math.random() * alive.length) | 0].si : list[(Math.random() * list.length) | 0];
+}
+function fillQueue() { while (G.queue.length < 3) G.queue.push(new Bug(0, 0, pickSpecies())); }
+function newDangler() {
+  fillQueue();
+  const bug = G.queue.shift(); fillQueue();
   bug.angle = Math.PI / 2;
   G.dangler = { bug, t: 0, baseX: W() * (0.25 + Math.random() * 0.5), x: W() / 2, phase: Math.random() * TAU };
-  const sp = SPECIES[si];
+  const sp = SPECIES[bug.si];
   if (!G.demo && !save.hints['sp_' + sp.id]) {
     save.hints['sp_' + sp.id] = 1; Store.set('gb.save', save);
     showBanner(`New bug: ${sp.name}`, sp.blurb, 3000, true);
@@ -145,46 +184,106 @@ function dropBug(x) {
 
 function addScore(p) { G.score += p; G.levelScore += p; }
 
-function bust(b, depth = 0, originSi = b.si) {
-  if (b.dead) return;
-  b.dead = true; b.primed = false;
-  if (G.drag && G.drag.bug === b) G.drag = null;
-  const T = G.terrain, R = (b.r * 3.6 + 18) * b.sp.blast;
-  const rp = b.rearPos(), bx = rp.x, by = rp.y;
-  const cleared = T.blast(bx, by, R);
-  const col = SPECIES[b.si].c;
-  const mult = 1 + depth * 0.5, same = depth > 0 && b.si === originSi ? 2 : 1;
-  const pts = Math.round((50 + b.mass * 4 + cleared * 2) * mult * same);
-  addScore(pts);
-  const fx = G.fx;
-  fx.shards(bx, by, col, 26 + ((b.mass / 3) | 0), 240 + R * 2);
-  fx.shards(bx, by, '#ffffff', 8, 200 + R * 2);
-  fx.leaves(bx, by, [...T.theme.leaves, ...T.theme.accent, T.theme.soil[0]], Math.min(80, 12 + ((cleared / 10) | 0)), 180 + R * 2.2);
-  fx.sparks(bx, by, col, 26, R * 3);
-  fx.ring(bx, by, R, col, 0.5);
-  fx.ring(bx, by, R * 0.7, '#ffffff', 0.3);
-  fx.text(bx, by - 10, '+' + pts, depth ? '#ffe066' : '#ffffff', 16 + Math.min(16, depth * 3 + b.mass / 10));
-  fx.shake = Math.min(16, 5 + R * 0.05 + depth * 2);
-  sfx('pop', depth, b.mass / 45);
-  if (depth > 0) {
-    G.chainBest = Math.max(G.chainBest, depth + 1);
-    fx.text(W() / 2, H() * 0.42, `CHAIN ×${depth + 1}!`, col, 30 + depth * 3, 1.2);
-    sfx('chain', depth);
-  }
+function blastR(b) { return (b.r * 3.6 + 18) * b.sp.blast; }
+
+// screen juice for any explosion
+function juice(x, y, R, color, depth, big = 1) {
+  G.hitStop = Math.max(G.hitStop, Math.min(0.13, (0.035 + depth * 0.025 + R / 3500) * big));
+  G.punch.v = Math.max(G.punch.v, Math.min(0.07, 0.018 + depth * 0.012 + R / 6000)); G.punch.x = x; G.punch.y = y;
+  G.flash.a = Math.max(G.flash.a, Math.min(0.4, 0.08 + depth * 0.06 + R / 1200)); G.flash.c = color;
+  G.fx.shake = Math.min(18, 5 + R * 0.05 + depth * 2.5);
+}
+
+function bumpCombo() {
+  G.combo = G.comboT > 0 ? G.combo + 1 : 1;
+  G.comboT = 3.2;
+  G.comboBest = Math.max(G.comboBest, G.combo);
+  if (G.combo >= 2) { sfx('combo', G.combo); hudCache.comboPop = true; }
+  return 1 + Math.min(3, (G.combo - 1) * 0.25);
+}
+
+// blast at (x,y): terrain, bugs, items. Returns cleared cells.
+function explode(x, y, R, depth, originSi) {
+  const T = G.terrain;
+  const cleared = T.blast(x, y, R);
   for (const o of G.bugs) {
-    if (o === b || o.dead || o.primed) continue;
-    const d = Math.hypot(o.x - bx, o.y - by);
+    if (o.dead || o.primed) continue;
+    const rp = o.rearPos();
+    const d = Math.min(Math.hypot(o.x - x, o.y - y), Math.hypot(rp.x - x, rp.y - y));
     if (d < R + o.r * 0.5) {
       if (o.ripe) {
         o.primed = true; o.held = false;
+        if (G.drag && G.drag.bug === o) G.drag = null;
         G.pending.push({ bug: o, t: 0.13, depth: depth + 1, originSi });
       } else {
-        const a = Math.atan2(o.y - by, o.x - bx), f = (1 - d / (R + o.r)) * 550 + 220;
+        const a = Math.atan2(o.y - y, o.x - x), f = (1 - d / (R + o.r)) * 550 + 220;
         if (o.held && G.drag) { G.drag = null; o.held = false; }
         o.launch(Math.cos(a) * f, Math.sin(a) * f - 160);
       }
     }
   }
+  for (const it of G.items) {
+    if (it.dead || it.armed) continue;
+    if (Math.hypot(it.x - x, it.y - y) > R + it.r) continue;
+    if (it.type === 'pod') { it.armed = true; G.pending.push({ item: it, t: 0.16, depth: depth + 1, originSi }); }
+    else {
+      it.dead = true;
+      G.fx.sparks(it.x, it.y, NECTAR_COLOR, 16, 120);
+      G.fx.text(it.x, it.y - 14, 'splat', '#ffcf7a', 12, 0.7);
+    }
+  }
+  return cleared;
+}
+
+function bust(b, depth = 0, originSi = b.si) {
+  if (b.dead) return;
+  b.dead = true; b.primed = false;
+  if (G.drag && G.drag.bug === b) G.drag = null;
+  const T = G.terrain, R = blastR(b);
+  const rp = b.rearPos(), bx = rp.x, by = rp.y;
+  const cleared = explode(bx, by, R, depth, originSi);
+  const col = SPECIES[b.si].c;
+  const cm = G.demo ? 1 : bumpCombo();
+  const mult = (1 + depth * 0.5) * (depth > 0 && b.si === originSi ? 2 : 1) * cm;
+  const pts = Math.round((50 + b.mass * 4 + cleared * 2) * mult);
+  addScore(pts);
+  const fx = G.fx;
+  fx.burst(bx, by, R * 1.1, col);
+  fx.shards(bx, by, col, 26 + ((b.mass / 3) | 0), 240 + R * 2);
+  fx.shards(bx, by, '#ffffff', 8, 200 + R * 2);
+  fx.leaves(bx, by, [...T.theme.leaves, ...T.theme.accent], Math.min(70, 12 + ((cleared / 12) | 0)), 180 + R * 2.2);
+  fx.clods(bx, by, [T.theme.soil[0], shade(T.theme.soil[0], 0.15), T.theme.pebble], Math.min(30, 6 + ((cleared / 30) | 0)), 200 + R * 2);
+  fx.sparks(bx, by, col, 26, R * 3);
+  fx.ring(bx, by, R, col, 0.5);
+  fx.ring(bx, by, R * 0.7, '#ffffff', 0.3);
+  fx.text(bx, by - 10, '+' + pts, depth || cm > 1 ? '#ffe066' : '#ffffff', 16 + Math.min(18, depth * 3 + b.mass / 10 + (cm - 1) * 4));
+  if (!G.demo) juice(bx, by, R, col, depth);
+  sfx('pop', depth, b.mass / 45);
+  if (depth > 0) {
+    G.chainBest = Math.max(G.chainBest, depth + 1);
+    fx.text(W() / 2, H() * 0.42, `CHAIN ×${depth + 1}!`, col, 30 + depth * 3, 1.2, 'chain');
+    sfx('chain', depth);
+  }
+}
+
+function podExplode(it, depth, originSi) {
+  if (it.dead) return;
+  it.dead = true;
+  const T = G.terrain, R = POD_BLAST;
+  const cleared = explode(it.x, it.y, R, depth, originSi);
+  const cm = G.demo ? 1 : bumpCombo();
+  const pts = Math.round((150 + cleared * 2) * cm);
+  addScore(pts);
+  const fx = G.fx;
+  fx.burst(it.x, it.y, R * 1.2, POD_COLOR);
+  fx.sparks(it.x, it.y, POD_COLOR, 40, R * 3.4);
+  fx.sparks(it.x, it.y, '#f4ffd0', 14, R * 2);
+  fx.clods(it.x, it.y, [T.theme.soil[0], '#2f5a14', T.theme.pebble], 14, 260 + R * 2);
+  fx.leaves(it.x, it.y, T.theme.leaves, 24, 260 + R * 2);
+  fx.ring(it.x, it.y, R, POD_COLOR, 0.5);
+  fx.text(it.x, it.y - 12, '+' + pts, POD_COLOR, 17);
+  if (!G.demo) juice(it.x, it.y, R, POD_COLOR, depth);
+  sfx('boom');
 }
 
 function merge(big, small) {
@@ -261,6 +360,8 @@ function levelClear() {
     G.pending.push({ bug: b, t: 0.35 + i * 0.16, depth: 0, originSi: b.si });
   });
   sfx('clear');
+  G.slowT = 0.9; G.flash.a = 0.55; G.flash.c = '#ffffff';
+  G.fx.confetti(W() * 0.2, H() * 0.55, 50); G.fx.confetti(W() * 0.8, H() * 0.55, 50);
   showBanner('Cleared!', `${G.cfg.theme.name} is sparkling`);
 }
 
@@ -301,8 +402,41 @@ function update(dt) {
   for (let i = G.pending.length - 1; i >= 0; i--) {
     const p = G.pending[i];
     p.t -= dt;
-    if (p.t <= 0) { G.pending.splice(i, 1); bust(p.bug, p.depth, p.originSi); }
+    if (p.t <= 0) {
+      G.pending.splice(i, 1);
+      if (p.item) podExplode(p.item, p.depth, p.originSi); else bust(p.bug, p.depth, p.originSi);
+    }
   }
+  // items: settle, nectar gets eaten
+  for (const it of G.items) {
+    if (it.dead) continue;
+    it.update(dt, T);
+    if (it.type !== 'nectar') continue;
+    for (const b of G.bugs) {
+      if (b.dead || b.primed) continue;
+      if (Math.hypot(b.x - it.x, b.y - it.y) < b.r + it.r) {
+        it.dead = true;
+        b.mass = Math.min(b.sp.max, b.mass + 18); b.squash = 1; b.flash = 1;
+        G.fx.sparks(it.x, it.y, NECTAR_COLOR, 22, 140); G.fx.ring(b.x, b.y, b.r * 2.5, NECTAR_COLOR, 0.4);
+        G.fx.text(b.x, b.y - b.r - 12, 'NECTAR!', NECTAR_COLOR, 16);
+        addScore(40); sfx('sip');
+        break;
+      }
+    }
+  }
+  G.items = G.items.filter(it => !it.dead);
+  // trails, ripe beacons, ambient motes
+  for (const b of G.bugs) {
+    if (b.dead) continue;
+    if (b.state === 'air' && b.vx * b.vx + b.vy * b.vy > 250 * 250) { const rp = b.rearPos(); G.fx.trail(rp.x, rp.y, SPECIES[b.si].c, rp.r * 0.7); }
+    if (b.ripe && !b.primed) {
+      b.beaconT = (b.beaconT || 0) - dt;
+      if (b.beaconT <= 0) { b.beaconT = 1.1; const rp = b.rearPos(); G.fx.ring(rp.x, rp.y, rp.r * 3, SPECIES[b.si].c, 0.7); }
+    }
+  }
+  G.moteT -= dt;
+  if (G.moteT <= 0) { G.moteT = 0.18; G.fx.mote(Math.random() * W(), T.topY + Math.random() * (H() - T.topY), T.theme.accent[(Math.random() * 3) | 0]); }
+  G.comboT = Math.max(0, G.comboT - dt);
   G.bugs = G.bugs.filter(b => !b.dead);
   G.fx.update(dt);
 
@@ -311,6 +445,12 @@ function update(dt) {
     if (T.progress() > 0.7 || (G.supply === 0 && G.bugs.length === 0)) startDemo();
   } else if (G.state === 'play') {
     const prog = T.progress();
+    const mt = [0.25, 0.5, 0.75], ml = ['NICE!', 'HALFWAY!', 'ALMOST THERE!'];
+    if (G.milestone < 3 && prog / G.cfg.goal >= mt[G.milestone]) {
+      G.fx.text(W() / 2, H() * 0.3, ml[G.milestone], '#ffffff', 28, 1.4, 'milestone');
+      G.fx.confetti(W() / 2, G.hudBottom + 10, 26, 0.6);
+      sfx('milestone'); G.milestone++;
+    }
     if (prog >= G.cfg.goal) levelClear();
     else if (G.supply === 0 && !G.dangler && G.bugs.length === 0 && G.pending.length === 0) {
       G.endT += dt; if (G.endT > 1.2) levelFail();
@@ -325,19 +465,196 @@ function update(dt) {
 }
 
 // ---------- render ----------
+let vignette = null;
+function buildVignette() {
+  const [c, x] = makeCanvas(CW, CH, 1);
+  const g = x.createRadialGradient(CW / 2, CH * 0.45, Math.min(CW, CH) * 0.35, CW / 2, CH * 0.5, Math.max(CW, CH) * 0.75);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.5)');
+  x.fillStyle = g; x.fillRect(0, 0, CW, CH);
+  vignette = c;
+}
+
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = '#07060c'; ctx.fillRect(0, 0, CW, CH);
-  const T = G.terrain; if (!T) return;
+  const T = G.terrain;
+  ctx.fillStyle = T && T.alpha > 0.5 ? T.theme.soil[1] : '#07060c'; ctx.fillRect(0, 0, CW, CH);
+  if (!T) return;
   const sh = G.fx.shake, sx = (Math.random() - 0.5) * sh, sy = (Math.random() - 0.5) * sh;
-  ctx.setTransform(DPR * view.s, 0, 0, DPR * view.s, DPR * (view.ox + sx), DPR * (view.oy + sy));
+  const k = G.punch.v, S = view.s * (1 + k);
+  const ox = view.ox - view.s * G.punch.x * k + sx, oy = view.oy - view.s * G.punch.y * k + sy;
+  ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * ox, DPR * oy);
   T.drawBg(ctx);
   T.drawFg(ctx);
+  for (const it of G.items) it.draw(ctx);
+  if (G.state === 'play') drawChainLinks();
   const list = G.bugs.slice().sort((a, b) => a.mass - b.mass);
   for (const b of list) b.draw(ctx, G);
   drawDangler();
   G.fx.draw(ctx);
+  if (G.state === 'play') { drawBlastPreview(); drawDropAim(); }
   drawAim();
+  // screen-space overlays
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!G.demo) drawQueue();
+  if (vignette) ctx.drawImage(vignette, 0, 0, CW, CH);
+  if (G.state === 'play' && G.supply <= 2 && !G.demo) {
+    const a = 0.18 + Math.sin(G.time * 5) * 0.1;
+    const g = ctx.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * 0.45, CW / 2, CH / 2, Math.max(CW, CH) * 0.75);
+    g.addColorStop(0, 'rgba(255,40,70,0)'); g.addColorStop(1, `rgba(255,40,70,${a.toFixed(3)})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH);
+  }
+  if (G.flash.a > 0.01) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = rgba(G.flash.c, G.flash.a * 0.6); ctx.fillRect(0, 0, CW, CH);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}
+
+// faint links between glowing bugs (and pods) that would set each other off
+function drawChainLinks() {
+  const ripe = G.bugs.filter(b => b.ripe && !b.primed && !b.dead);
+  if (!ripe.length) return;
+  ctx.save();
+  ctx.setLineDash([4, 6]); ctx.lineDashOffset = -G.time * 30; ctx.lineWidth = 2;
+  for (const a of ripe) {
+    const ra = a.rearPos(), R = blastR(a);
+    for (const b of ripe) {
+      if (b.id <= a.id) continue;
+      const rb = b.rearPos(), d = Math.hypot(rb.x - ra.x, rb.y - ra.y);
+      if (d < Math.max(R, blastR(b)) + b.r * 0.5) {
+        ctx.strokeStyle = rgba(SPECIES[a.si].c, 0.35 + Math.sin(G.time * 6) * 0.15);
+        ctx.beginPath(); ctx.moveTo(ra.x, ra.y); ctx.lineTo(rb.x, rb.y); ctx.stroke();
+      }
+    }
+    for (const it of G.items) {
+      if (it.type !== 'pod' || it.dead) continue;
+      if (Math.hypot(it.x - ra.x, it.y - ra.y) < R + it.r) {
+        ctx.strokeStyle = rgba(POD_COLOR, 0.35 + Math.sin(G.time * 6) * 0.15);
+        ctx.beginPath(); ctx.moveTo(ra.x, ra.y); ctx.lineTo(it.x, it.y); ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+// predict everything a bust would set off
+let predMark = null;
+function predictChain(b) {
+  const nodes = [], seenB = new Set([b]), seenI = new Set();
+  const rp0 = b.rearPos();
+  const q = [{ x: rp0.x, y: rp0.y, R: blastR(b), c: SPECIES[b.si].c, from: null }];
+  while (q.length) {
+    const n = q.shift(); nodes.push(n);
+    for (const o of G.bugs) {
+      if (seenB.has(o) || o.dead || !o.ripe || o.primed) continue;
+      const rp = o.rearPos();
+      if (Math.min(Math.hypot(o.x - n.x, o.y - n.y), Math.hypot(rp.x - n.x, rp.y - n.y)) < n.R + o.r * 0.5) {
+        seenB.add(o); q.push({ x: rp.x, y: rp.y, R: blastR(o), c: SPECIES[o.si].c, from: n });
+      }
+    }
+    for (const it of G.items) {
+      if (seenI.has(it) || it.dead || it.type !== 'pod') continue;
+      if (Math.hypot(it.x - n.x, it.y - n.y) < n.R + it.r) { seenI.add(it); q.push({ x: it.x, y: it.y, R: POD_BLAST, c: POD_COLOR, from: n }); }
+    }
+  }
+  // exact share of the garden this would clear
+  const T = G.terrain;
+  if (!predMark || predMark.length !== T.cells.length) predMark = new Uint8Array(T.cells.length);
+  const touched = []; let cells = 0;
+  for (const n of nodes) {
+    const x0 = Math.max(0, Math.floor((n.x - n.R) / CELL)), x1 = Math.min(T.gw - 1, Math.floor((n.x + n.R) / CELL));
+    const y0 = Math.max(0, Math.floor((n.y - n.R) / CELL)), y1 = Math.min(T.gh - 1, Math.floor((n.y + n.R) / CELL));
+    const r2 = n.R * n.R;
+    for (let cy = y0; cy <= y1; cy++) {
+      const dy = (cy + 0.5) * CELL - n.y;
+      for (let cx = x0; cx <= x1; cx++) {
+        const dx = (cx + 0.5) * CELL - n.x, i = cy * T.gw + cx;
+        if (dx * dx + dy * dy > r2 || predMark[i] || !T.cells[i]) continue;
+        predMark[i] = 1; touched.push(i); cells++;
+      }
+    }
+  }
+  for (const i of touched) predMark[i] = 0;
+  return { nodes, pct: (cells / T.total) * 100 };
+}
+
+function drawBlastPreview() {
+  const d = G.drag; if (!d || !d.bug || d.moved || !d.bug.ripe) return;
+  const pr = predictChain(d.bug);
+  ctx.save();
+  for (const n of pr.nodes) {
+    ctx.fillStyle = rgba(n.c, 0.1); ctx.beginPath(); ctx.arc(n.x, n.y, n.R, 0, TAU); ctx.fill();
+    ctx.setLineDash([7, 6]); ctx.lineDashOffset = -G.time * 40;
+    ctx.strokeStyle = rgba(n.c, 0.85); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.R, 0, TAU); ctx.stroke();
+    if (n.from) {
+      ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(n.from.x, n.from.y); ctx.lineTo(n.x, n.y); ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  // knock-back markers on bugs that would get blown away
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
+  for (const o of G.bugs) {
+    if (o === d.bug || o.dead || o.ripe) continue;
+    for (const n of pr.nodes) {
+      const dist = Math.hypot(o.x - n.x, o.y - n.y);
+      if (dist < n.R + o.r * 0.5) {
+        const a = Math.atan2(o.y - n.y, o.x - n.x), ex = o.x + Math.cos(a) * 22, ey = o.y + Math.sin(a) * 22;
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(ex, ey);
+        ctx.lineTo(ex - Math.cos(a - 0.5) * 7, ey - Math.sin(a - 0.5) * 7); ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - Math.cos(a + 0.5) * 7, ey - Math.sin(a + 0.5) * 7); ctx.stroke();
+        break;
+      }
+    }
+  }
+  const n0 = pr.nodes[0];
+  const label = `+${pr.pct.toFixed(1)}%` + (pr.nodes.length > 1 ? `  ×${pr.nodes.length}` : '');
+  ctx.font = '900 16px ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const ly = Math.max(G.hudBottom + 20, n0.y - n0.R - 14);
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(10,5,20,0.8)'; ctx.strokeText(label, n0.x, ly);
+  ctx.fillStyle = '#fff'; ctx.fillText(label, n0.x, ly);
+  ctx.restore();
+}
+
+function landingY(x) {
+  const T = G.terrain;
+  for (let y = danglerY(); y < T.H; y += 4) if (T.solidAt(x, y)) return y;
+  return T.H;
+}
+function drawDropAim() {
+  const d = G.drag; if (!d || d.bug || !d.dropAim || !G.dangler) return;
+  const x = clamp(d.x, 14, W() - 14), y0 = danglerY(), y1 = landingY(x);
+  const col = SPECIES[G.dangler.bug.si].c;
+  ctx.save();
+  ctx.setLineDash([5, 7]); ctx.lineDashOffset = G.time * 40;
+  ctx.strokeStyle = rgba(col, 0.8); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+  ctx.setLineDash([]);
+  const pulse = 1 + Math.sin(G.time * 10) * 0.15;
+  ctx.beginPath(); ctx.ellipse(x, y1, 16 * pulse, 6 * pulse, 0, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 22, y1); ctx.lineTo(x - 12, y1); ctx.moveTo(x + 12, y1); ctx.lineTo(x + 22, y1); ctx.stroke();
+  ctx.restore();
+}
+
+// upcoming bugs, top-left under the HUD
+function drawQueue() {
+  const n = Math.min(G.queue.length, Math.max(0, G.supply - (G.dangler ? 1 : 0)));
+  if (n <= 0 || G.state !== 'play') return;
+  const x0 = 10 + view.ox, y0 = G.hudBottom - 32;
+  ctx.fillStyle = 'rgba(16,12,28,0.55)';
+  roundRectPath(ctx, x0, y0, 26 + n * 26, 28, 14); ctx.fill();
+  ctx.font = '800 9px ui-rounded, system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('NEXT', x0 + 6, y0 + 14);
+  for (let i = 0; i < n; i++) {
+    const b = G.queue[i];
+    b.x = x0 + 40 + i * 26; b.y = y0 + 15; b.angle = -Math.PI / 2; b.displayR = 7.5; b.displayFill = 0.5; b.t += 0.016;
+    ctx.globalAlpha = 1 - i * 0.25;
+    b.draw(ctx, G);
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawDangler() {
@@ -401,8 +718,8 @@ canvas.addEventListener('pointerdown', e => {
   if (G.state !== 'play' || G.drag) return;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
   const p = toWorld(e), b = pickBug(p.x, p.y);
-  G.drag = { id: e.pointerId, bug: b, sx: p.x, sy: p.y, x: p.x, y: p.y, moved: false };
-  if (b) b.held = true;
+  G.drag = { id: e.pointerId, bug: b, sx: p.x, sy: p.y, x: p.x, y: p.y, moved: false, dropAim: !b && !!G.dangler };
+  if (b) { b.held = true; if (b.ripe) sfx('arm'); }
 });
 canvas.addEventListener('pointermove', e => {
   const d = G.drag; if (!d || e.pointerId !== d.id) return;
@@ -424,9 +741,9 @@ function endDrag(e, cancel) {
     } else {
       const v = flingVel(d); b.launch(v.x, v.y); sfx('fling');
     }
-  } else if (!d.moved && !cancel) {
-    if (G.dangler) dropBug(d.x);
-    else G.fx.sparks(d.x, d.y, '#ffffff', 4, 40);
+  } else if (!cancel) {
+    if (G.dangler && d.dropAim) dropBug(d.x);
+    else if (!d.moved) G.fx.sparks(d.x, d.y, '#ffffff', 4, 40);
   }
 }
 canvas.addEventListener('pointerup', e => endDrag(e, false));
@@ -446,6 +763,15 @@ function updateHud() {
   setText(UI.ptext, 'pt', `${Math.floor(prog * 100)}% / ${Math.round(goal * 100)}%`);
   const w = Math.min(100, (prog / goal) * 100).toFixed(1) + '%';
   if (hudCache.w !== w) { hudCache.w = w; UI.fill.style.width = w; }
+  const showCombo = G.combo >= 2 && G.comboT > 0 && G.state === 'play';
+  if (hudCache.showCombo !== showCombo) { hudCache.showCombo = showCombo; UI.combo.classList.toggle('show', showCombo); }
+  if (showCombo) {
+    setText(UI.comboText, 'ct', `COMBO ×${(1 + Math.min(3, (G.combo - 1) * 0.25)).toFixed(2).replace(/0$/, '')}`);
+    UI.comboBar.style.width = (G.comboT / 3.2 * 100).toFixed(1) + '%';
+    if (hudCache.comboPop) { hudCache.comboPop = false; UI.combo.classList.remove('pop'); void UI.combo.offsetWidth; UI.combo.classList.add('pop'); }
+  }
+  if (hudCache.lastScore !== undefined && G.score - hudCache.lastScore >= 200) { UI.score.classList.remove('bump'); void UI.score.offsetWidth; UI.score.classList.add('bump'); }
+  hudCache.lastScore = G.score;
   const low = G.supply <= 2 && G.state === 'play';
   if (hudCache.low !== low) { hudCache.low = low; UI.supply.parentElement.classList.toggle('low', low); }
 }
@@ -500,6 +826,7 @@ function showResult(win) {
       `<div><span>Level score</span><b>${(G.levelScore - G.bonus).toLocaleString()}</b></div>` +
       `<div><span>Unused bugs ×${G.leftover}</span><b>+${G.bonus.toLocaleString()}</b></div>` +
       `<div><span>Best chain</span><b>${G.chainBest > 1 ? '×' + G.chainBest : '—'}</b></div>` +
+      `<div><span>Best combo</span><b>${G.comboBest > 1 ? G.comboBest + ' in a row' : '—'}</b></div>` +
       `<div class="total"><span>Total</span><b>${G.score.toLocaleString()}</b></div>`;
     UI.btnNext.textContent = `Next · Level ${G.level + 1}`;
     UI.btnNext.onclick = () => { hide(UI.result); startLevel(G.level + 1); };
@@ -541,14 +868,20 @@ UI.btnResMenu.onclick = goMenu;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
 // ---------- boot ----------
-window.addEventListener('resize', resize);
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => setTimeout(onResize, 300));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
 buildBugSprites();
 resize();
 goMenu();
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.033, (now - last) / 1000); last = now;
-  if (G.state !== 'paused' && G.state !== 'menu') update(dt);
+  const raw = Math.min(0.033, (now - last) / 1000); last = now;
+  let dt = raw;
+  if (G.hitStop > 0) { G.hitStop -= raw; dt = 0; }
+  if (G.slowT > 0) { G.slowT -= raw; dt *= 0.35; }
+  G.punch.v *= Math.pow(0.0005, raw); G.flash.a *= Math.pow(0.002, raw);
+  if (G.state !== 'paused' && G.state !== 'menu' && dt > 0) update(dt);
   render();
   requestAnimationFrame(frame);
 }

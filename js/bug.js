@@ -298,6 +298,11 @@ class Bug {
       this.prey = this.findPrey(G);
       if (this.prey) { this.heading = Math.atan2(this.prey.y - this.y, this.prey.x - this.x); return; }
     }
+    // nectar nearby is irresistible
+    for (const it of G.items) {
+      if (it.dead || it.type !== 'nectar') continue;
+      if ((it.x - this.x) ** 2 + (it.y - this.y) ** 2 < 120 * 120) { this.heading = Math.atan2(it.y - this.y, it.x - this.x); return; }
+    }
     let best = this.heading, bestS = -9;
     const tryA = (a, bonus) => {
       const px = this.x + Math.cos(a) * look, py = this.y + Math.sin(a) * look;

@@ -6,9 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Grubburst">
+  <meta name="apple-mobile-web-app-title" content="BugBust">
   <meta name="theme-color" content="#0b0a12">
-  <title>Grubburst</title>
+  <title>BugBust</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -30,6 +30,7 @@
       </button>
     </div>
     <div class="score-row"><span id="score">0</span></div>
+    <div id="combo"><span id="comboText">COMBO</span><div class="combo-bar"><i id="comboBar"></i></div></div>
   </div>
 
   <div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
@@ -37,8 +38,8 @@
   <div class="overlay" id="menu">
     <div class="card">
       <div class="logo">
-        <div class="logo-top">Grub</div>
-        <div class="logo-bot">BURST!</div>
+        <div class="logo-top">Bug</div>
+        <div class="logo-bot">BUST!</div>
       </div>
       <p class="tag">Feed the bugs. Watch them glow.<br>Pop them to clear the garden.</p>
       <button class="btn primary" id="btnPlay">Play</button>
@@ -52,13 +53,17 @@
     <div class="card how">
       <h2>How to Play</h2>
       <ul>
-        <li><b>Tap empty space</b> to drop the next bug right there.</li>
+        <li><b>Tap empty space</b> to drop the next bug there. <b>Hold and slide</b> to aim it first.</li>
         <li>Bugs <b>tunnel</b> and eat. Their <b>rear swells and glows</b> brighter as they fill up.</li>
-        <li>When a rear is <b>fully glowing</b>, tap the bug to <b>BURST</b> it. Bigger rear, bigger blast.</li>
+        <li>When a rear is <b>fully glowing</b>, tap the bug to <b>BUST</b> it. Bigger rear, bigger blast.</li>
         <li>A blast sets off other glowing bugs nearby: <b>chains</b> score more.</li>
         <li>Same bugs <b>merge</b>. Bigger bugs <b>eat</b> smaller bugs of other kinds.</li>
         <li><b>Drag</b> a bug to fling it. Tap a bug that isn't glowing to make it hop.</li>
-        <li>Soil and leaves are easy. <b>Wood</b> needs a big bug. <b>Rock</b> needs a huge one, or a burst.</li>
+        <li>Soil and leaves are easy. <b>Wood</b> needs a big bug. <b>Rock</b> needs a huge one, or a bust.</li>
+        <li><b>Hold</b> a glowing bug to preview its blast, the chain it sets off, and how much it will clear. Release to bust.</li>
+        <li>The <b>NEXT</b> row (top left) shows which bugs are coming.</li>
+        <li>Bust again within a few seconds for a <b>COMBO</b> multiplier.</li>
+        <li><b>Spore pods</b> explode when a blast reaches them. <b>Nectar</b> makes a bug swell instantly, but a blast wastes it.</li>
         <li>Don't wait too long: glowing bugs <b>fly away</b> when their ring runs out.</li>
         <li>Clear the goal % before you run out of bugs. Leftover bugs are bonus points.</li>
       </ul>
@@ -98,6 +103,7 @@
   <script src="js/terrain.js"></script>
   <script src="js/bug.js"></script>
   <script src="js/fx.js"></script>
+  <script src="js/items.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

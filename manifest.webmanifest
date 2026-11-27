@@ -1,7 +1,7 @@
 {
-  "name": "Grubburst",
-  "short_name": "Grubburst",
-  "description": "Feed the grubs, watch them glow, and burst them to clear the garden.",
+  "name": "BugBust",
+  "short_name": "BugBust",
+  "description": "Feed the bugs, watch them glow, and bust them to clear the garden.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -8,10 +8,13 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
-  margin: 0; padding: 0; position: fixed; inset: 0; overflow: hidden;
+  margin: 0; padding: 0; overflow: hidden;
+  width: 100%; height: 100%;
   background: #07060c; color: var(--ink); font-family: var(--font);
   overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
+html { position: fixed; inset: 0; }
+body { position: fixed; left: 0; top: 0; height: 100vh; height: 100dvh; }
 #game { position: absolute; inset: 0; display: block; touch-action: none; }
 
 /* ---------- HUD ---------- */
@@ -77,12 +80,13 @@ html, body {
 /* ---------- overlays ---------- */
 .overlay {
   position: absolute; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
-  padding: 20px; background: radial-gradient(ellipse at center, rgba(8, 5, 18, 0.35), rgba(8, 5, 18, 0.8));
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  background: radial-gradient(ellipse at center, rgba(8, 5, 18, 0.35), rgba(8, 5, 18, 0.8));
 }
 .overlay.show { display: flex; animation: fadein 0.25s ease-out; }
 @keyframes fadein { from { opacity: 0; } }
 .card {
-  width: min(360px, 100%); max-height: 100%; overflow-y: auto;
+  width: min(360px, 100%); max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch;
   background: rgba(20, 14, 36, 0.78); border: 1px solid var(--line); border-radius: 26px;
   padding: 26px 22px 20px; text-align: center;
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
@@ -138,3 +142,24 @@ html, body {
 .dex div { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .dex b { color: var(--ink); }
 .dex i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); flex: none; }
+.how #btnHowBack { position: sticky; bottom: 0; }
+@media (max-height: 700px) { .how ul { font-size: 13.5px; } .how li { margin-bottom: 5px; } .logo-bot { font-size: 50px; } .logo-top { font-size: 44px; } }
+
+/* combo meter */
+#combo {
+  margin: 4px auto 0; width: 150px; text-align: center; opacity: 0; transform: scale(0.6);
+  transition: opacity 0.2s, transform 0.25s cubic-bezier(.2, 1.6, .4, 1);
+}
+#combo.show { opacity: 1; transform: scale(1); }
+#combo.pop #comboText { animation: combopop 0.35s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes combopop { from { transform: scale(1.6); } }
+#comboText {
+  display: inline-block; font-size: 17px; font-weight: 900; letter-spacing: 0.04em;
+  background: linear-gradient(90deg, #ffd23f, #ff6a3d, #ff4a9e); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6));
+}
+.combo-bar { height: 4px; margin-top: 2px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.combo-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffd23f, #ff4a9e); }
+#score { display: inline-block; }
+#score.bump { animation: scorebump 0.3s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes scorebump { from { transform: scale(1.35); color: #ffe066; } }

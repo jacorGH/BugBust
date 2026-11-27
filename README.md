@@ -1,16 +1,28 @@
-# Grubburst
+# BugBust
 
-A mobile-first puzzle-burst web game. Bugs drop into a garden and tunnel through it Worms-style. As they eat, their **rear swells and glows** brighter. When it's fully lit, tap the bug to **BURST** it: the blast clears everything around it and can set off other glowing bugs in a chain. Clear the goal % before you run out of bugs to reveal the scene hidden behind the garden.
+A mobile-first puzzle-bust web game. Bugs drop into a garden and tunnel through it Worms-style. As they eat, their **rear swells and glows** brighter. When it's fully lit, tap the bug to **BUST** it: the blast clears everything around it and can set off other glowing bugs in a chain. Clear the goal % before you run out of bugs to reveal the scene hidden behind the garden.
 
 ## How to play
 - **Tap empty space** to drop the next bug at that spot (it also drops by itself when its ring fills).
-- Bugs tunnel and eat. Their glowing rear shows how close they are to bursting.
-- **Fully glowing = ready.** Tap to burst. Bigger rear, bigger blast.
+- Bugs tunnel and eat. Their glowing rear shows how close they are to busting.
+- **Fully glowing = ready.** Tap to bust. Bigger rear, bigger blast.
 - Blasts trigger other ready bugs nearby for **chains** (same-species chains score double).
 - **Same species merge.** **Bigger bugs eat smaller bugs** of other species.
 - **Drag** a bug to fling it (an aim arc shows where it lands). Tap a non-glowing bug to make it hop.
 - Ready bugs **fly away** when their countdown ring runs out.
 - Unused bugs at the end are bonus points and earn stars.
+
+## Tactics
+- **Hold a glowing bug** to preview its blast: the radius, every bug and spore pod it will set off (with links showing the chain order), bugs that will get knocked away, and the exact % of the garden it will clear. Release to bust, or slide off to fling instead.
+- **Hold and slide on empty space** to aim the next drop. A guide shows where it will land.
+- **NEXT** (top left) shows the next three bugs.
+- Dashed links between glowing bugs show which ones would set each other off.
+- **Combo:** bust again within ~3 seconds to raise the multiplier (up to ×4).
+- **Spore pods** explode when a blast reaches them, and can chain into more pods and bugs.
+- **Nectar** lures nearby bugs and makes the one that reaches it swell instantly. A blast wastes it.
+
+## Effects
+Freeze frames and a zoom punch on big busts, color flashes, light bursts with rays, flying dirt clods, shockwave rings, flight trails, beacons on glowing bugs, drifting light motes, a vignette, a red edge pulse when you're low on bugs, progress milestones with confetti, and slow motion on the final bust.
 
 ## Bugs
 | Bug | Unlocks | Notes |
@@ -24,7 +36,7 @@ A mobile-first puzzle-burst web game. Bugs drop into a garden and tunnel through
 ## Ground tiers
 - **Soft** (soil, leaves, berries, flowers, mushrooms): anyone can eat.
 - **Wood** (twigs, acorns, pinecones, bark, roots): big bugs, or beetles at any size.
-- **Rock** (pebbles, boulders): huge bugs or big beetles, or a burst.
+- **Rock** (pebbles, boulders): huge bugs or big beetles, or a bust.
 
 ## Themes
 Levels cycle through Spring Meadow, Autumn Floor, Mossy Swamp, Twilight Garden, Frost Hollow and Desert Bloom. Each has its own soil and leaf colors and its own hidden scene to uncover (moonlit fields, sunset forest, swamp pond, aurora, snowy pines, desert night).
@@ -45,7 +57,8 @@ No build step, no dependencies. Plain HTML/CSS/JS, and all sounds are synthesize
 | `js/audio.js` | Synthesized sound effects |
 | `js/terrain.js` | Procedural garden art, 3 destructible tiers (soft/wood/rock), collision grid, per-theme reveal scenes |
 | `js/bug.js` | Species, sprites, glowing rear, tunnelling/flying/hunting AI |
-| `js/fx.js` | Glow shards, leaf confetti, rings, moths, floating text |
+| `js/items.js` | Spore pods and nectar |
+| `js/fx.js` | Light bursts, glow shards, leaf confetti, rings, moths, floating text |
 | `js/game.js` | Levels, game loop, input (tap/drag), merging/eating, chains, win/lose, saving |
 
 ## Tuning knobs
