@@ -11,6 +11,11 @@ const NET_CONFIG = {
   peer: {},            // e.g. { host: 'peer.yourdomain.com', port: 443, path: '/bugbust', secure: true }
   iceServers: null,    // null = PeerJS defaults (Google STUN + PeerJS TURN). Add your own TURN for cellular reliability.
   prefix: 'bugbust-v1-',
+  // Invite links. siteUrl is your GitHub Pages address, used for invites sent from the store apps
+  // (and as the canonical link everywhere once filled in). Leave blank to use the current page.
+  siteUrl: '',         // e.g. 'https://yourname.github.io/bugbust/'
+  appStoreUrl: '',     // e.g. 'https://apps.apple.com/app/id0000000000'  (fill in after launch)
+  playStoreUrl: '',    // e.g. 'https://play.google.com/store/apps/details?id=com.jacobcooper.bugbust'
   peerjsLocal: 'js/vendor/peerjs.min.js',
   peerjsCdn: 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'
 };
@@ -77,7 +82,15 @@ class PeerLink extends Link {
     conn.on('close', () => this._closed('closed'));
     conn.on('error', () => this._closed('error'));
   }
+  // after the host flips to Messages and back, make sure the room is still reachable
+  revive() {
+    const p = this.peer;
+    if (!p || this.open || !this.hostCode) return;
+    if (p.destroyed) { this.host(this.hostCode).catch(() => this.emit('lost')); return; }
+    if (p.disconnected) try { p.reconnect(); } catch (e) { }
+  }
   host(code) {
+    this.hostCode = code;
     return loadPeerJS().then(() => new Promise((ok, fail) => {
       const p = new Peer(NET_CONFIG.prefix + code, this._cfg());
       this.peer = p;
@@ -133,5 +146,29 @@ class LocalLink extends Link {
   send(m) { if (this.open && this.ch) this.ch.postMessage({ t: 'm', from: this.me, m }); }
   close() { if (this.ch) { try { this.ch.postMessage({ t: '_bye', from: this.me }); this.ch.close(); } catch (e) { } } this.open = false; clearInterval(this._ping); }
 }
+
+// ---------- invite links ----------
+const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/.test(navigator.userAgent);
+function siteBase() {
+  if (NET_CONFIG.siteUrl) return NET_CONFIG.siteUrl;
+  if (/^https?:$/.test(location.protocol) && !IN_APP) return location.origin + location.pathname.replace(/[^/]*$/, '');
+  return '';
+}
+function inviteUrl(code, mode, from) {
+  const q = new URLSearchParams({ join: code, m: mode });
+  if (from) q.set('from', from);
+  if (/[?&]net=local\b/.test(location.search)) q.set('net', 'local');
+  return siteBase() + '?' + q.toString();
+}
+function parseInvite(url) {
+  try {
+    const u = new URL(url, location.href), code = (u.searchParams.get('join') || '').toUpperCase().replace(/[^A-Z]/g, '');
+    if (code.length !== 4) return null;
+    return { code, mode: u.searchParams.get('m') === 'coop' ? 'coop' : 'versus', from: (u.searchParams.get('from') || '').slice(0, 12) };
+  } catch (e) { return null; }
+}
+function storeUrl() { return IS_IOS ? NET_CONFIG.appStoreUrl : IS_ANDROID ? NET_CONFIG.playStoreUrl : ''; }
 
 function makeLink() { return /[?&]net=local\b/.test(location.search) ? new LocalLink() : new PeerLink(); }

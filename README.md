@@ -129,3 +129,9 @@ Open `index.html?net=local` in two browser tabs. Host in one, join with the code
 - PeerJS's free cloud server handles the handshake. It's fine for testing, but for launch run your own PeerServer (free tiers on Render or Fly) and set `NET_CONFIG.peer` in `js/net.js`.
 - Players on cellular data sometimes need a TURN relay. PeerJS's defaults include one. For launch, add your own TURN server (e.g. Cloudflare Calls or Metered) in `NET_CONFIG.iceServers`.
 - Later: Game Center (iOS) and Play Games (Android) can add friend invites and matchmaking on top of the same messages.
+
+### Invites by text
+- **Host side:** Host a Room → **Send Invite** opens the share sheet (Messages, WhatsApp and so on) with a link like `…/?join=ABCD&m=versus&from=Jacob`.
+- **Friend side:** tapping the link opens BugBust with an invite card: pick a bug → **Join Jacob's Room**.
+- **No share sheet** (e.g. desktop): **Text** and **Copy link** buttons appear instead.
+- **For the store apps:** the same link opens the app when it's installed. Setup is in `store-assets/deep-links/README.md`.

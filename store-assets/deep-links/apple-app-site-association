@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.jacobcooper.bugbust"],
+        "components": [ { "?": { "join": "????" }, "comment": "BugBust room invites" } ]
+      }
+    ]
+  }
+}

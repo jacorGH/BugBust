@@ -172,7 +172,8 @@ function renderVsMenu() {
   $('vsName').value = S.name || '';
   $('vsCpu').textContent = VSL.mode === 'versus' ? 'Practice vs CPU' : 'Solo vs Weed King';
   document.querySelectorAll('#vs .cpuLvl').forEach(b => b.classList.toggle('on', +b.dataset.l === S.diff));
-  $('cpuRow').style.display = VSL.mode === 'versus' ? '' : 'none';
+  $('cpuRow').style.display = VSL.mode === 'versus' && !PENDING_INVITE ? '' : 'none';
+  renderInviteBanner();
 }
 function vsStatus(html, waiting) {
   $('vsStatus').innerHTML = html || '';
@@ -191,8 +192,14 @@ function vsHost() {
     vsStatus('Opening a room…', true);
     link.host(code).then(() => {
       VSL.busy = false; VSL.code = code; VSL.role = 'host';
-      vsStatus(`<div class="code-label">Room code</div><div class="code">${code}</div><div class="muted">Your friend taps <b>Join</b> and types this code.<br>Mode: <b>${VSL.mode === 'versus' ? 'Versus' : 'Co-op'}</b></div><button class="btn ghost" id="vsCancel">Cancel</button>`, true);
+      const canLink = !!siteBase();
+      vsStatus(`<div class="code-label">Room code · ${VSL.mode === 'versus' ? 'Versus' : 'Co-op'}</div><div class="code">${code}</div>
+        ${canLink ? '<button class="btn primary" id="vsInvite">💬 Send Invite</button>' : ''}
+        <div class="muted small">${canLink ? 'Text your friend a link, or have them tap <b>Join</b> and type the code.' : 'Your friend taps <b>Join</b> and types this code.'}<br>Keep this screen open until they join.</div>
+        <div class="invite-row" id="inviteRow" style="display:none"><a class="btn" id="vsSms">Text</a><button class="btn" id="vsCopy">Copy link</button></div>
+        <button class="btn ghost" id="vsCancel">Cancel</button>`, true);
       $('vsCancel').onclick = vsCancel;
+      if (canLink) $('vsInvite').onclick = () => sendInvite(code);
     }).catch(e => {
       if (left > 0 && e && e.type === 'unavailable-id') return tryHost(left - 1);
       VSL.busy = false; closeLink();
@@ -202,8 +209,61 @@ function vsHost() {
   wireLobby(link, 'host');
   tryHost(3);
 }
+function inviteMessage(code) {
+  const url = inviteUrl(code, VSL.mode, myName() === 'Player' ? '' : myName());
+  const text = VSL.mode === 'versus'
+    ? `${myName() === 'Player' ? 'I' : myName()} challenged you to a BugBust match! 🐛💥 Tap to join room ${code}:`
+    : `Help me beat the Weed King in BugBust! 🐛🌿 Tap to join room ${code}:`;
+  return { url, text };
+}
+function sendInvite(code) {
+  const { url, text } = inviteMessage(code);
+  if (navigator.share) {
+    navigator.share({ title: 'BugBust', text, url }).catch(() => showInviteFallback(code));
+  } else showInviteFallback(code);
+}
+function showInviteFallback(code) {
+  const { url, text } = inviteMessage(code), body = encodeURIComponent(text + ' ' + url);
+  $('inviteRow').style.display = '';
+  $('vsSms').href = (IS_IOS ? 'sms:&body=' : 'sms:?body=') + body;
+  $('vsCopy').onclick = () => {
+    const done = () => { $('vsCopy').textContent = 'Copied!'; setTimeout(() => { if ($('vsCopy')) $('vsCopy').textContent = 'Copy link'; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(done, done); else done();
+  };
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && VSL.link && VSL.role === 'host' && VSL.link.revive) VSL.link.revive();
+});
+
+// opened from an invite link (web), or the app opened by one (Capacitor deep link)
+let PENDING_INVITE = null;
+function handleInvite(inv) {
+  if (!inv) return;
+  if (G.vs && !G.vs.over) return; // already in a match
+  PENDING_INVITE = inv;
+  VSL.mode = inv.mode;
+  if (G.state !== 'menu' && G.state !== 'demo') goMenu();
+  openVs();
+}
+function renderInviteBanner() {
+  const inv = PENDING_INVITE, el = $('inviteBanner');
+  if (!inv) { el.style.display = 'none'; $('vsHost').style.display = ''; $('vsCpu').style.display = ''; return; }
+  const who = inv.from || 'A friend', store = !IN_APP && storeUrl();
+  el.style.display = '';
+  el.innerHTML = `<div class="ib-title">${who} invited you to <b>${inv.mode === 'versus' ? 'Versus' : 'Co-op'}</b>!</div>
+    <div class="muted small">Pick your bug below, then join room <b>${inv.code}</b>.</div>
+    <button class="btn primary" id="vsJoinInvite">Join ${inv.from ? inv.from + '’s' : 'the'} Room</button>
+    ${store ? `<a class="btn store" href="${store}">${IS_IOS ? ' Get the App' : '▶ Get it on Google Play'}</a>` : ''}
+    <button class="btn ghost tiny-btn" id="vsDismissInvite">Not now</button>`;
+  $('vsCode').value = inv.code;
+  $('vsHost').style.display = 'none'; $('vsCpu').style.display = 'none';
+  $('vsJoinInvite').onclick = () => { PENDING_INVITE = null; renderInviteBanner(); vsJoin(); };
+  $('vsDismissInvite').onclick = () => { PENDING_INVITE = null; renderInviteBanner(); };
+}
+
 function vsJoin() {
   if (VSL.busy) return;
+  Sfx.unlock(); Music.start();
   const code = ($('vsCode').value || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   if (code.length !== 4) { $('vsCode').classList.remove('nope'); void $('vsCode').offsetWidth; $('vsCode').classList.add('nope'); return; }
   VSL.busy = true; closeLink();
@@ -212,7 +272,7 @@ function vsJoin() {
   wireLobby(link, 'guest');
   vsStatus(`Joining <b>${code}</b>…`, true);
   link.join(code).then(() => { VSL.busy = false; VSL.code = code; vsStatus(`Connected to <b>${code}</b>. Starting…`, true); })
-    .catch(e => { VSL.busy = false; closeLink(); vsStatus(`${(e && e.message) || 'Couldn\'t join'}. Check the code and try again.`, false); });
+    .catch(e => { VSL.busy = false; closeLink(); vsStatus(`${(e && e.message) || 'Couldn\'t join'}. The room may have closed. Check the code, or ask for a new invite.`, false); });
 }
 function vsCancel() { closeLink(); VSL.busy = false; vsStatus('', false); }
 
@@ -735,3 +795,20 @@ $('vsCpu').onclick = startCpu;
 $('vsRematch').onclick = vsRematch;
 $('vsResMenu').onclick = () => { goMenu(); };
 if (/[?&]net=local\b/.test(location.search)) document.body.classList.add('net-local');
+
+// web: ?join=ABCD in the address
+(() => {
+  const inv = parseInvite(location.href);
+  if (!inv) return;
+  const keep = /[?&]net=local\b/.test(location.search) ? '?net=local' : '';
+  try { history.replaceState(null, '', location.pathname + keep); } catch (e) { }
+  setTimeout(() => handleInvite(inv), 400);
+})();
+// store apps: universal links / app links open the app with the same URL
+try {
+  const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (App) {
+    App.addListener('appUrlOpen', e => handleInvite(parseInvite(e.url)));
+    if (App.getLaunchUrl) App.getLaunchUrl().then(r => r && r.url && handleInvite(parseInvite(r.url))).catch(() => { });
+  }
+} catch (e) { }
