@@ -95,19 +95,25 @@ body { position: fixed; left: 0; top: 0; height: 100vh; height: 100dvh; }
 }
 @keyframes pop { from { transform: scale(0.9); } }
 .card h2 { margin: 0 0 14px; font-size: 26px; font-weight: 900; }
-.logo { line-height: 0.95; margin: 4px 0 12px; }
+.logo { position: relative; line-height: 1; margin: 4px 0 12px; }
 .logo-top {
-  display: inline-block; font-size: 52px; font-weight: 900; letter-spacing: -0.01em;
-  background: linear-gradient(100deg, var(--ruby), var(--topaz) 35%, var(--emerald) 60%, var(--sapphire) 80%, var(--amethyst));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.5));
+  display: inline-block; font-size: 50px; font-weight: 900; letter-spacing: 0.01em; margin-bottom: 8px;
+  color: #ffc23a;
+  text-shadow: 0 3px 0 #9a5a0c, 0 0 18px rgba(255, 180, 50, 0.55);
 }
 .logo-bot {
   font-size: 60px; font-weight: 900; color: #fff; letter-spacing: 0.04em;
   text-shadow: 0 4px 0 #b3204a, 0 0 30px rgba(255, 80, 140, 0.6);
-  animation: wobble 2.4s ease-in-out infinite;
+  animation: wobble 2.4s ease-in-out infinite; transform-origin: 50% 60%;
 }
-@keyframes wobble { 50% { transform: scale(1.06) rotate(-2deg); } }
+.lb { position: absolute; pointer-events: none; filter: drop-shadow(0 4px 5px rgba(0,0,0,0.55)); }
+.lb-firefly { width: 52px; left: 6%; top: -6px; animation: hover 3.2s ease-in-out infinite; }
+.lb-grub { width: 58px; left: 2%; bottom: -14px; transform: rotate(-8deg); animation: nibble 2.6s ease-in-out infinite; }
+.lb-beetle { width: 60px; right: 0; bottom: -12px; transform: scaleX(-1) rotate(-6deg); animation: rock 3.4s ease-in-out infinite; }
+@keyframes hover { 50% { transform: translate(6px, -7px) rotate(6deg); } }
+@keyframes nibble { 50% { transform: rotate(-3deg) translateY(-3px); } }
+@keyframes rock { 50% { transform: scaleX(-1) rotate(2deg) translateY(-2px); } }
+@keyframes wobble { 50% { transform: scale(1.03) rotate(-1.5deg); } }
 .tag { color: var(--dim); font-size: 15px; font-weight: 600; margin: 6px 0 18px; line-height: 1.4; }
 .btn {
   display: block; width: 100%; margin: 9px 0 0; padding: 14px 16px; border-radius: 16px;
@@ -143,7 +149,7 @@ body { position: fixed; left: 0; top: 0; height: 100vh; height: 100dvh; }
 .dex b { color: var(--ink); }
 .dex i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); flex: none; }
 .how #btnHowBack { position: sticky; bottom: 0; }
-@media (max-height: 700px) { .how ul { font-size: 13.5px; } .how li { margin-bottom: 5px; } .logo-bot { font-size: 50px; } .logo-top { font-size: 44px; } }
+@media (max-height: 700px) { .how ul { font-size: 13.5px; } .how li { margin-bottom: 5px; } .logo-bot { font-size: 50px; } .logo-top { font-size: 42px; } .lb { width: 44px !important; } }
 
 /* combo meter */
 #combo {
