@@ -99,3 +99,33 @@ No build step, no dependencies. Plain HTML/CSS/JS, and all sounds are synthesize
 - `THEMES` in `js/terrain.js`: add new biome palettes (levels cycle through them).
 
 Progress (levels, stars, unlocks, equipped power, settings, daily best) is saved in `localStorage`.
+
+## Versus & Co-op (friends)
+
+Main menu → **Versus & Co-op**.
+
+- **Versus:** race to clear 70% of your garden within 4 minutes. Busts and chains build rocks that drop into your rival's garden after a 2.8-second warning (the rock bar at the top). Bust while rocks are incoming to **counter** them first, like Puyo Puyo. A boulder takes 5 points of attack to cancel.
+- **Co-op:** you and a friend fight the **Weed King**. Your busts damage him, and he throws rocks into both gardens. Beat him in 4 minutes. *Solo vs Weed King* works without a friend.
+- **Characters:** each one has a charged ability (the round button, bottom left):
+  - Glowgrub **Feast**: your 3 biggest bugs glow instantly.
+  - Rhino Beetle **Boulder**: drops a huge boulder on your rival. In Co-op it hits the Weed King hard.
+  - Firefly **Blackout**: your rival's garden goes dark for 6 seconds. In Co-op it stuns the Weed King for 10 seconds.
+  - Glow Spider **Web**: your rival's bugs get stuck for 5 seconds. In Co-op a web net catches the next 8 rocks for both players.
+  - Ember Ant **Dig Crew**: clears all your incoming rocks and drops 3 ants.
+  - Bombardier **Barrage**: 3 bombs hit the thickest parts of your garden.
+- **Practice vs CPU:** Easy, Normal and Hard.
+
+### How online play works
+- **Connection:** peer-to-peer WebRTC data channels via PeerJS (`js/net.js`). The host gets a 4-letter room code; the friend types it in to join.
+- **What's sent:** each phone runs its own garden. Only small messages travel between phones: attacks, abilities, and a coarse 24-column view of each garden for the mini display. Lag never desyncs the game.
+- **Leaving:** if someone leaves or drops, the other player wins. Pausing an online match doesn't stop the clock.
+
+### Testing without a second phone
+Open `index.html?net=local` in two browser tabs. Host in one, join with the code in the other (BroadcastChannel; no internet needed).
+
+### App Store / Play Store builds
+- WebRTC works inside the WKWebView (iOS 14.3+) and Android WebView that Capacitor uses, so the same code runs in the store apps.
+- Bundle `js/vendor/peerjs.min.js` (see that folder) so the app doesn't load it from a CDN.
+- PeerJS's free cloud server handles the handshake. It's fine for testing, but for launch run your own PeerServer (free tiers on Render or Fly) and set `NET_CONFIG.peer` in `js/net.js`.
+- Players on cellular data sometimes need a TURN relay. PeerJS's defaults include one. For launch, add your own TURN server (e.g. Cloudflare Calls or Metered) in `NET_CONFIG.iceServers`.
+- Later: Game Center (iOS) and Play Games (Android) can add friend invites and matchmaking on top of the same messages.

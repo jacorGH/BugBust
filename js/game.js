@@ -118,12 +118,14 @@ function onResize() {
 // ---------- level flow ----------
 function startLevel(n, demo = false, daily = false) {
   G.level = n; G.demo = demo; G.daily = daily;
+  if (demo && G.vs) vsLeave();
+  UI.obj.style.display = G.vs ? 'none' : '';
   const hb = UI.hud.getBoundingClientRect().bottom;
   G.hudBottom = hb > 0 ? hb : 60;
   resize();
   const top = Math.max(PH * 0.22, G.hudBottom + 84);
-  G.cfg = levelConfig(n, CW * (PH - top), daily);
-  const seed = demo ? (Math.random() * 1e9) | 0 : daily ? +todayKey() : n * 7919 + 13;
+  G.cfg = G.vs ? vsConfig(CW * (PH - top)) : levelConfig(n, CW * (PH - top), daily);
+  const seed = G.vs ? G.vs.seed : demo ? (Math.random() * 1e9) | 0 : daily ? +todayKey() : n * 7919 + 13;
   G.terrain = new Terrain(CW, PH, DPR, top, G.cfg, mulberry32(seed));
   G.items = spawnItems(G.terrain, G.cfg, mulberry32(seed + 77));
   G.hive = null;
@@ -140,13 +142,14 @@ function startLevel(n, demo = false, daily = false) {
   G.combo = 0; G.comboT = 0; G.comboBest = 0; G.hitStop = 0; G.slowT = 0; G.punch.v = 0; G.flash.a = 0; G.milestone = 0;
   G.stats = { molts: 0, merges: 0, devour: 0, pods: 0, nectarFed: 0, giant: 0,
     podsTotal: G.items.filter(i => i.type === 'pod').length, nectarTotal: G.items.filter(i => i.type === 'nectar').length };
-  G.objective = chooseObjective(n, G.cfg, mulberry32(seed + 3));
-  G.power = !demo && save.power && isUnlocked(save.power) ? { id: save.power, charge: 0.35, armed: false } : null;
+  G.objective = G.vs ? null : chooseObjective(n, G.cfg, mulberry32(seed + 3));
+  G.power = G.vs ? { id: 'ab_' + G.vs.char.id, charge: 0, armed: false, rate: G.vs.char.rate }
+    : !demo && save.power && isUnlocked(save.power) ? { id: save.power, charge: 0.35, armed: false } : null;
   G.queue = []; fillQueue();
   G.runStart = G.score;
   G.introT = demo ? 1 : 0; G.terrain.alpha = demo ? 1 : 0;
   G.state = demo ? 'demo' : 'play';
-  if (!demo) {
+  if (!demo && !G.vs) {
     Music.setWorld(G.cfg.w - 1);
     const title = daily ? 'Daily Garden' : G.cfg.hive ? `Level ${n} · Hive!` : `Level ${n}`;
     const sub = G.cfg.hive ? `Break the hive · clear ${Math.round(G.cfg.goal * 100)}%` : `${G.cfg.theme.name} · clear ${Math.round(G.cfg.goal * 100)}%`;
@@ -175,7 +178,7 @@ function newDangler() {
   bug.angle = Math.PI / 2;
   G.dangler = { bug, t: 0, baseX: W() * (0.25 + Math.random() * 0.5), x: W() / 2, phase: Math.random() * TAU };
   const sp = SPECIES[bug.si];
-  if (!G.demo && !save.hints['sp_' + sp.id]) {
+  if (!G.demo && !G.vs && !save.hints['sp_' + sp.id]) {
     save.hints['sp_' + sp.id] = 1; persist();
     showBanner(`New bug: ${sp.name}`, sp.blurb, 3000, true);
   }
@@ -188,13 +191,13 @@ function dropBug(x) {
   b.x = clamp(x, b.r + 2, W() - b.r - 2); b.y = danglerY();
   b.vx = 0; b.vy = 90; b.state = 'air'; b.airT = 0; b.angle = Math.PI / 2;
   G.bugs.push(b);
-  G.supply--; G.dangler = null; G.danglerCD = 0.45;
+  G.supply--; G.dangler = null; G.danglerCD = G.cfg.dropCD || 0.45;
   sfx('drop');
 }
 
 function addScore(p) { G.score += p; G.levelScore += p; }
 
-function blastR(b) { return (b.r * 3.6 + 18) * b.sp.blast; }
+function blastR(b) { return (b.r * 3.6 + 18) * b.sp.blast * (G.cfg.blastMul || 1); }
 // circles a bust covers; the bombardier sprays a long line out of its rear
 function blastShape(b) {
   const R = blastR(b), rp = b.rearPos();
@@ -226,7 +229,7 @@ function bumpCombo() {
 function chargePower(v) {
   if (!G.power || G.demo) return;
   const was = G.power.charge;
-  G.power.charge = Math.min(1, G.power.charge + v);
+  G.power.charge = Math.min(1, G.power.charge + v * (G.power.rate || 1));
   if (was < 1 && G.power.charge >= 1) { sfx('whistle'); hudCache.powerPop = true; }
 }
 
@@ -300,6 +303,7 @@ function bust(b, depth = 0, originSi = b.si) {
   addScore(pts);
   if (b.mass >= 75) G.stats.giant++;
   chargePower(0.1 + depth * 0.05);
+  if (G.vs) vsOnBust(b, depth, cm);
   const fx = G.fx;
   for (const c of shape) fx.burst(c.x, c.y, c.R * 1.1, col);
   const cuB = CUSTOM[b.si];
@@ -345,12 +349,13 @@ function podExplode(it, depth, originSi) {
   if (it.dead) return;
   it.dead = true;
   G.stats.pods++;
-  const T = G.terrain, R = POD_BLAST;
+  const T = G.terrain, R = POD_BLAST * (G.cfg.blastMul || 1);
   const cleared = explode(it.x, it.y, R, depth, originSi);
   const cm = G.demo ? 1 : bumpCombo();
   const pts = Math.round((150 + cleared * 2) * cm);
   addScore(pts);
   chargePower(0.06);
+  if (G.vs) vsAddAtk(0.3);
   const fx = G.fx;
   fx.burst(it.x, it.y, R * 1.2, POD_COLOR);
   fx.sparks(it.x, it.y, POD_COLOR, 40, R * 3.4);
@@ -485,7 +490,7 @@ function update(dt) {
   }
   G.bombs = G.bombs.filter(b => !b.dead);
 
-  if (live && G.introT >= 1) {
+  if (live && G.introT >= 1 && !(G.vs && (G.vs.cd > 0 || G.vs.over))) {
     if (!G.dangler && G.supply > 0) { G.danglerCD -= dt; if (G.danglerCD <= 0) newDangler(); }
     const d = G.dangler;
     if (d) {
@@ -554,6 +559,11 @@ function update(dt) {
   if (G.state === 'demo') {
     for (const b of G.bugs) if (b.ripe && b.ripeT > 1.1 && !b.primed) bust(b);
     if (T.progress() > 0.7 || (G.supply === 0 && G.bugs.length === 0) || G.time > 90) startDemo();
+  } else if (G.state === 'play' && G.vs) {
+    vsUpdate(dt);
+    updateHud();
+  } else if (G.state === 'vsover') {
+    if (G.vs) updateRocks(dt);
   } else if (G.state === 'play') {
     const prog = T.progress();
     const mt = [0.25, 0.5, 0.75], ml = ['NICE!', 'HALFWAY!', 'ALMOST THERE!'];
@@ -603,6 +613,7 @@ function render() {
   if (G.state === 'play') drawChainLinks();
   const list = G.bugs.slice().sort((a, b) => a.mass - b.mass);
   for (const b of list) b.draw(ctx, G);
+  if (G.vs) vsDrawWorld(ctx);
   drawDangler();
   for (const bm of G.bombs) {
     ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.arc(bm.x, bm.y, 9, 0, TAU); ctx.fill();
@@ -616,8 +627,9 @@ function render() {
   // screen-space overlays
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (!G.demo) drawQueue();
+  if (G.vs) vsDrawScreen(ctx);
   if (vignette) ctx.drawImage(vignette, 0, 0, CW, CH);
-  if (G.state === 'play' && G.supply <= 2 && !G.demo) {
+  if (G.state === 'play' && G.supply <= 2 && !G.demo && !G.vs) {
     const a = 0.18 + Math.sin(G.time * 5) * 0.1;
     const g = ctx.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * 0.45, CW / 2, CH / 2, Math.max(CW, CH) * 0.75);
     g.addColorStop(0, 'rgba(255,40,70,0)'); g.addColorStop(1, `rgba(255,40,70,${a.toFixed(3)})`);
@@ -679,7 +691,7 @@ function predictChain(b) {
     }
     for (const it of G.items) {
       if (seenI.has(it) || it.dead || it.type !== 'pod') continue;
-      if (hitBy(n.shape, it.x, it.y, it.r)) { seenI.add(it); q.push({ shape: [{ x: it.x, y: it.y, R: POD_BLAST }], c: POD_COLOR, from: n }); }
+      if (hitBy(n.shape, it.x, it.y, it.r)) { seenI.add(it); q.push({ shape: [{ x: it.x, y: it.y, R: POD_BLAST * (G.cfg.blastMul || 1) }], c: POD_COLOR, from: n }); }
     }
     if (n.bug && n.bug.sp.id === 'moth') {
       const c0 = n.shape[0], DR = c0.R * 1.4 / 1;
@@ -925,6 +937,7 @@ function usePower(x, y) {
 }
 function togglePower() {
   const pw = G.power; if (!pw || G.state !== 'play') return;
+  if (G.vs) { vsAbility(); return; }
   if (pw.charge < 1) { UI.power.classList.remove('nope'); void UI.power.offsetWidth; UI.power.classList.add('nope'); return; }
   pw.armed = !pw.armed;
   if (pw.armed) showBanner(POWERS[pw.id].name, POWERS[pw.id].tip, 1600, true);
@@ -941,15 +954,17 @@ function setText(el, key, v) { if (hudCache[key] !== v) { hudCache[key] = v; el.
 function updateHud() {
   if (!G.terrain || G.demo) return;
   const prog = G.terrain.progress(), goal = G.cfg.goal;
-  setText(UI.lvl, 'lvl', G.daily ? '★' : String(G.level));
+  if (G.vs) vsHud(); else setText(UI.lvl, 'lvl', G.daily ? '★' : String(G.level));
   // rolling score
   G.shownScore += Math.ceil((G.score - G.shownScore) * 0.18);
   if (G.score - G.shownScore < 3) G.shownScore = G.score;
   setText(UI.score, 'score', G.shownScore.toLocaleString());
+  if (!G.vs) {
   setText(UI.supply, 'sup', String(G.supply));
   setText(UI.ptext, 'pt', `${Math.floor(prog * 100)}% / ${Math.round(goal * 100)}%` + (G.hive && !G.hive.dead ? ' ⬢' : ''));
   const w = Math.min(100, (prog / goal) * 100).toFixed(1) + '%';
   if (hudCache.w !== w) { hudCache.w = w; UI.fill.style.width = w; }
+  }
   const showCombo = G.combo >= 2 && G.comboT > 0 && G.state === 'play';
   if (hudCache.showCombo !== showCombo) { hudCache.showCombo = showCombo; UI.combo.classList.toggle('show', showCombo); }
   if (showCombo) {
@@ -959,7 +974,7 @@ function updateHud() {
   }
   if (hudCache.lastScore !== undefined && G.score - hudCache.lastScore >= 200) { UI.score.classList.remove('bump'); void UI.score.offsetWidth; UI.score.classList.add('bump'); }
   hudCache.lastScore = G.score;
-  const low = G.supply <= 2 && G.state === 'play';
+  const low = G.supply <= 2 && G.state === 'play' && !G.vs;
   if (hudCache.low !== low) { hudCache.low = low; UI.supply.parentElement.classList.toggle('low', low); }
   // star goal chip
   if (G.objective) {
@@ -973,9 +988,10 @@ function updateHud() {
   const showP = !!pw && (G.state === 'play' || G.state === 'paused');
   if (hudCache.showP !== showP) { hudCache.showP = showP; UI.power.style.display = showP ? '' : 'none'; }
   if (showP) {
-    setText(UI.powerIcon, 'picon', POWERS[pw.id].icon);
+    const PD = POWERS[pw.id] || VS_ABIL[pw.id];
+    setText(UI.powerIcon, 'picon', PD.icon);
     UI.power.style.setProperty('--p', (pw.charge * 100).toFixed(1) + '%');
-    UI.power.style.setProperty('--pc', POWERS[pw.id].color);
+    UI.power.style.setProperty('--pc', PD.color);
     UI.power.classList.toggle('ready', pw.charge >= 1);
     UI.power.classList.toggle('armed', pw.armed);
   }
@@ -990,14 +1006,14 @@ function showBanner(title, sub, ms = 2200, small = false) {
   bannerTimer = setTimeout(() => UI.banner.classList.remove('show'), ms);
 }
 function hint(key, title, sub) {
-  if (G.demo || save.hints[key]) return;
+  if (G.demo || G.vs || save.hints[key]) return;
   save.hints[key] = 1; persist();
   showBanner(title, sub, 2800, true);
 }
 
 function show(el) { el.classList.add('show'); }
 function hide(el) { el.classList.remove('show'); }
-function hideAll() { for (const el of [UI.menu, UI.how, UI.pause, UI.result, UI.levels, $('skins')]) hide(el); }
+function hideAll() { for (const el of [UI.menu, UI.how, UI.pause, UI.result, UI.levels, $('skins'), $('vs'), $('vsResult')]) hide(el); }
 
 function refreshMenu() {
   UI.btnPlay.textContent = save.level > 1 ? `Continue · Level ${save.level}` : 'Play';
@@ -1012,6 +1028,7 @@ function refreshSettings() {
 }
 
 function goMenu() {
+  if (G.vs) vsLeave();
   hideAll();
   UI.hud.classList.add('hidden');
   refreshMenu(); show(UI.menu);
@@ -1086,12 +1103,20 @@ function showResult(win) {
 
 function pauseGame() {
   if (G.state !== 'play') return;
+  UI.btnRestart.style.display = G.vs && G.vs.link ? 'none' : '';
+  UI.btnQuit.textContent = G.vs ? (G.vs.link ? 'Forfeit & Leave' : 'Quit Match') : 'Main Menu';
+  if (G.vs && G.vs.link) { // the other player is still playing
+    refreshSettings();
+    UI.pauseObj.innerHTML = '<div class="crit">Online match: the game keeps running.</div>';
+    show(UI.pause); return;
+  }
   G.state = 'paused';
   if (G.drag && G.drag.bug) G.drag.bug.held = false;
   G.drag = null;
   if (G.power) G.power.armed = false;
   refreshSettings();
   const o = G.objective;
+  if (G.vs) { UI.pauseObj.innerHTML = ''; show(UI.pause); return; }
   UI.pauseObj.innerHTML = o ? `<div class="crit">☆ Clear ${Math.round(G.cfg.goal * 100)}%${G.cfg.hive ? ' and break the hive' : ''}</div>` +
     `<div class="crit">☆ Finish with ${saveNeed(G.cfg)}+ bugs left</div>` +
     `<div class="crit ${objDone(G, o) && !OBJECTIVES[o.id].failable ? 'ok' : ''}">${objDone(G, o) && !OBJECTIVES[o.id].failable ? '★' : '☆'} ${objText(o)}</div>` : '';
@@ -1110,8 +1135,8 @@ UI.btnHow.onclick = () => { renderDex(); hideAll(); show(UI.how); };
 UI.btnHowBack.onclick = () => { hideAll(); show(UI.menu); };
 UI.btnPause.onclick = pauseGame;
 UI.power.onclick = togglePower;
-UI.btnResume.onclick = () => { hide(UI.pause); G.state = 'play'; };
-UI.btnRestart.onclick = () => { hide(UI.pause); G.score = G.runStart; startLevel(G.level, false, G.daily); };
+UI.btnResume.onclick = () => { hide(UI.pause); if (G.state === 'paused') G.state = 'play'; };
+UI.btnRestart.onclick = () => { hide(UI.pause); if (G.vs) { const v = G.vs; startMatch({ mode: v.mode, seed: (Math.random() * 1e9) | 0, role: 'solo', cpu: !!v.cpuOpts, diff: v.diff }); return; } G.score = G.runStart; startLevel(G.level, false, G.daily); };
 UI.btnQuit.onclick = goMenu;
 UI.btnResMenu.onclick = () => { if (G.daily) goMenu(); else { goMenu(); openLevels(); } };
 for (const el of document.querySelectorAll('.setSound')) el.onclick = () => { Sfx.unlock(); Sfx.toggle(); refreshSettings(); };

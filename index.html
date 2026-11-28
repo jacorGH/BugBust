@@ -37,6 +37,9 @@
 
   <button id="btnPower" style="display:none" aria-label="Power"><span id="powerIcon">⚡</span></button>
 
+  <div id="rival"><div class="rv-name" id="rvName">Rival</div><canvas id="rvCanvas" width="128" height="200"></canvas>
+    <div class="rv-bar"><i id="rvBar"></i></div><div class="rv-pct" id="rvPct">0%</div></div>
+
   <div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
 
   <div class="overlay" id="menu">
@@ -48,6 +51,7 @@
       <p class="tag">Feed the bugs. Watch them glow.<br>Pop them to clear the garden.</p>
       <button class="btn primary" id="btnPlay">Play</button>
       <button class="btn" id="btnLevels">Levels &amp; Unlocks</button>
+      <button class="btn vsbtn" id="btnVs">Versus &amp; Co-op</button>
       <button class="btn ghost" id="btnHow">How to Play</button>
       <div class="settings"><button class="mini setSound">Sound: On</button><button class="mini setMusic">Music: On</button><button class="mini setFx">Effects: Full</button></div>
       <div class="best" id="menuBest"></div>
@@ -81,6 +85,38 @@
     </div>
   </div>
 
+  <div class="overlay" id="vs">
+    <div class="card vs">
+      <h2>Friends</h2>
+      <div class="tabs"><button data-m="versus" class="on">Versus</button><button data-m="coop">Co-op</button></div>
+      <p class="muted small" id="vsModeTip"></p>
+      <div class="ls-label">Pick your bug</div>
+      <div class="char-grid" id="charGrid"></div>
+      <p class="char-tip" id="charTip"></p>
+      <div id="vsLobby">
+        <input class="vs-input" id="vsName" maxlength="12" placeholder="Your name" autocomplete="off">
+        <button class="btn primary" id="vsHost">Host a Room</button>
+        <div class="join-row"><input class="vs-input code-in" id="vsCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button class="btn" id="vsJoin">Join</button></div>
+        <button class="btn" id="vsCpu">Practice vs CPU</button>
+        <div class="settings" id="cpuRow"><button class="mini cpuLvl" data-l="0">Easy</button><button class="mini cpuLvl" data-l="1">Normal</button><button class="mini cpuLvl" data-l="2">Hard</button></div>
+      </div>
+      <div class="vs-status" id="vsStatus" style="display:none"></div>
+      <button class="btn ghost" id="vsBack">Back</button>
+      <p class="muted tiny local-note">Same-device test mode: host in one tab, join in another.</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="vsResult">
+    <div class="card">
+      <h2 id="vsResTitle">You Win!</h2>
+      <p class="muted" id="vsResWhy"></p>
+      <div class="stats" id="vsResStats"></div>
+      <p class="muted" id="vsResNote"></p>
+      <button class="btn primary" id="vsRematch">Rematch</button>
+      <button class="btn ghost" id="vsResMenu">Main Menu</button>
+    </div>
+  </div>
+
   <div class="overlay" id="how">
     <div class="card how">
       <h2>How to Play</h2>
@@ -101,6 +137,7 @@
         <li>A bug that can't find anything to eat starts glowing on its own after a while.</li>
         <li>Don't wait too long: glowing bugs <b>fly away</b> when their ring runs out.</li>
         <li>Clear the goal % before you run out of bugs. Leftover bugs are bonus points.</li>
+        <li><b>Versus:</b> busts and chains drop rocks in your rival's garden. Bust while rocks are coming to <b>counter</b> them. Each bug character has a charged ability.</li>
       </ul>
       <div class="dex" id="dex"></div>
       <button class="btn primary" id="btnHowBack">Got it</button>
@@ -138,5 +175,7 @@
   <script src="js/items.js"></script>
   <script src="js/meta.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/versus.js"></script>
 </body>
 </html>

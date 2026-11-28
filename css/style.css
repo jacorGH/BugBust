@@ -258,3 +258,53 @@ body { position: fixed; left: 0; top: 0; height: 100vh; height: 100dvh; }
 .skin-name b { display: block; font-size: 15px; }
 .skin-name span { font-size: 12.5px; color: var(--dim); }
 .arrow.sm { width: 36px; height: 36px; font-size: 22px; border-radius: 11px; }
+
+/* ---------- Versus & Co-op ---------- */
+.btn.vsbtn { background: linear-gradient(180deg, rgba(47,211,255,0.28), rgba(208,92,255,0.22)); border-color: rgba(160,200,255,0.35); }
+.card.vs { padding-top: 20px; }
+.card.vs h2 { margin-bottom: 10px; }
+.tabs { display: flex; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(255,255,255,0.06); }
+.tabs button { flex: 1; padding: 9px; border-radius: 11px; border: 0; background: transparent; color: var(--dim); font: 800 15px var(--font); }
+.tabs button.on { background: linear-gradient(180deg, #ff5a86, #d81f56); color: #fff; }
+.muted.small { font-size: 12.5px; line-height: 1.4; margin: 8px 0 6px; }
+.muted.tiny { font-size: 11px; }
+.local-note { display: none; }
+.net-local .local-note { display: block; }
+.ls-label { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin: 10px 0 6px; }
+.char-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.char { border: 1px solid var(--line); background: rgba(255,255,255,0.05); border-radius: 14px; padding: 6px 4px 7px; color: var(--ink); font-family: var(--font); display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.char img { width: 54px; height: 54px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.5)); }
+.char b { font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+.char .ab { font-size: 10.5px; font-weight: 700; color: var(--c); }
+.char.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 45%, transparent); }
+.char:active { transform: scale(0.95); }
+.char-tip { font-size: 12.5px; color: var(--dim); min-height: 34px; margin: 8px 2px 4px; line-height: 1.35; }
+.vs-input { width: 100%; margin-top: 9px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(0,0,0,0.3); color: var(--ink); font: 800 16px var(--font); text-align: center; }
+.vs-input:focus { outline: 2px solid rgba(255,90,134,0.6); }
+.join-row { display: flex; gap: 8px; align-items: stretch; }
+.join-row .code-in { flex: 1.2; letter-spacing: 0.35em; text-transform: uppercase; }
+.join-row .btn { flex: 1; margin-top: 9px; }
+.vs-input.nope { animation: nope 0.3s; border-color: #ff5a6e; }
+.vs-status { margin-top: 12px; padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.06); font-size: 14px; color: var(--ink); line-height: 1.45; }
+.vs-status .code-label { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); font-weight: 800; }
+.vs-status .code { font-size: 46px; font-weight: 900; letter-spacing: 0.18em; margin: 2px 0 6px; color: #ffd23f; text-shadow: 0 0 18px rgba(255,210,63,0.5); }
+#vsResTitle.win { color: #ffd23f; text-shadow: 0 0 20px rgba(255,210,63,0.6); }
+#vsResTitle.lose { color: #ff9aa8; }
+.pill.low { border-color: rgba(255, 90, 110, 0.8); animation: lowpulse 0.8s infinite alternate; }
+.prog.boss .prog-fill { background: linear-gradient(90deg, #3fae3a, #8fdc3a, #e0ff6a); box-shadow: 0 0 12px rgba(140,255,90,0.5); }
+
+#rival {
+  position: absolute; z-index: 4; pointer-events: none; display: none;
+  top: calc(env(safe-area-inset-top, 0px) + 52px); right: calc(env(safe-area-inset-right, 0px) + 10px);
+  width: 74px; padding: 5px; border-radius: 12px; background: rgba(16,12,28,0.72); border: 1px solid var(--line);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: box-shadow 0.2s, transform 0.2s;
+}
+#rival.show { display: block; }
+#rival.flash { box-shadow: 0 0 0 2px #ffd23f, 0 0 22px rgba(255,210,63,0.7); transform: scale(1.06); }
+#rival.coop { border-color: rgba(140,255,120,0.45); }
+.rv-name { font-size: 10px; font-weight: 800; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; text-align: center; }
+#rvCanvas { display: block; width: 64px; height: 100px; border-radius: 6px; }
+.rv-bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,0.15); margin-top: 4px; overflow: hidden; }
+.rv-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--emerald), var(--topaz), var(--ruby)); }
+.rv-pct { font-size: 12px; font-weight: 900; text-align: center; margin-top: 2px; }
+#vs.waiting .tabs, #vs.waiting .char-grid { pointer-events: none; opacity: 0.5; }

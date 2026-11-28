@@ -198,6 +198,42 @@ class Terrain {
 
   progress() { return clamp(1 - (this.count[1] + this.count[2] + this.count[3]) / this.total, 0, 1); }
 
+  // a rock thrown in by a rival: paint it onto the rock layer and mark its cells as ROCK
+  addRock(x, y, s, R = Math.random) {
+    const { dpr } = this, pad = s * 1.4 + 4;
+    drawPebble(this.L[ROCK].x, x, y, s, R, this.theme.pebble);
+    for (const t of [SOFT, WOOD]) {
+      const c = this.L[t].x;
+      c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000';
+      c.beginPath(); c.ellipse(x, y, s * 0.92, s * 0.72, 0, 0, TAU); c.fill();
+      c.globalCompositeOperation = 'source-over';
+    }
+    const x0 = Math.max(0, Math.floor((x - pad) / CELL)), x1 = Math.min(this.gw - 1, Math.floor((x + pad) / CELL));
+    const y0 = Math.max(0, Math.floor((y - pad) / CELL)), y1 = Math.min(this.gh - 1, Math.floor((y + pad) / CELL));
+    const sx = (x0 * CELL * dpr) | 0, sy = (y0 * CELL * dpr) | 0;
+    const sw = Math.max(1, Math.min(this.L[ROCK].c.width - sx, Math.ceil((x1 - x0 + 1) * CELL * dpr)));
+    const sh = Math.max(1, Math.min(this.L[ROCK].c.height - sy, Math.ceil((y1 - y0 + 1) * CELL * dpr)));
+    const data = this.L[ROCK].x.getImageData(sx, sy, sw, sh).data;
+    let n = 0;
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+      const px = Math.min(sw - 1, (((cx + 0.5) * CELL * dpr) | 0) - sx), py = Math.min(sh - 1, (((cy + 0.5) * CELL * dpr) | 0) - sy);
+      if (px < 0 || py < 0 || data[(py * sw + px) * 4 + 3] <= 110) continue;
+      const i = cy * this.gw + cx, t = this.cells[i];
+      if (t === ROCK || t === 4) continue;
+      const bi = ((cy / BLOCK) | 0) * this.bw + ((cx / BLOCK) | 0);
+      if (t) { this.count[t]--; this.blocks[t][bi]--; }
+      this.cells[i] = ROCK; this.count[ROCK]++; this.blocks[ROCK][bi]++; n++;
+    }
+    return n;
+  }
+  // coarse snapshot for a rival's mini view: one digit (tier) per cell, row by row
+  snapshot(cols) {
+    const cw = this.W / cols, rows = Math.round(this.H / cw);
+    let s = '';
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const t = this.tierAt((c + 0.5) * cw, (r + 0.5) * cw); s += t > 3 ? 3 : t; }
+    return { cols, rows, s };
+  }
+
   // ---------- destruction ----------
   // clears cells of tier <= maxT in a circle; returns {n: cells, food: weighted}
   _clear(x, y, r, maxT) {

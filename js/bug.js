@@ -380,11 +380,13 @@ class Bug {
     this.displayFill += (this.fill(G) - this.displayFill) * Math.min(1, dt * 5);
     this.squash = Math.max(0, this.squash - dt * 4);
     this.chompT = Math.max(0, (this.chompT || 0) - dt);
-    this.blinkT = (this.blinkT === undefined ? Math.random() * 3 : this.blinkT) - dt;
-    if (this.blinkT < -0.15) this.blinkT = 2 + Math.random() * 3.5;
+    this.blinkT = (this.blinkT === undefined ? 3 + Math.random() * 9 : this.blinkT) - dt;
+    if (this.blinkT < -0.13) this.blinkT = 6 + Math.random() * 8; // a slow, occasional blink
+    if (this.webT > 0) this.webT -= dt;
     this.flash = Math.max(0, this.flash - dt * 3);
     this.pounceCD -= dt;
     if (this.held || this.primed) return;
+    if (this.webT > 0 && this.state !== 'air') return; // stuck in a rival's web
 
     // a bug that can't find food for a while glows anyway, so a level never stalls
     if (!this.ripe && (this.mass >= this.ripeAt(G) || this.starve > 8)) { this.ripe = true; this.ripeT = 0; G.onRipe(this); }
@@ -452,7 +454,7 @@ class Bug {
 
     if (this.eatT <= 0) {
       this.eatT = 0.05;
-      const res = T.eat(this.x + cos * r * 0.35, this.y + sin * r * 0.35, r * 0.9 * sp.bite, lvl);
+      const res = T.eat(this.x + cos * r * 0.35, this.y + sin * r * 0.35, r * 0.9 * sp.bite * (G.cfg.biteMul || 1), lvl);
       if (res.n > 0) {
         const mul = this.ripe ? 0.5 : 1;
         this.mass = Math.min(sp.max, this.mass + res.food * EAT_GAIN * sp.gain * mul);
