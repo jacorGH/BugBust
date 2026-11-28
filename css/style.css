@@ -300,19 +300,25 @@ body { position: fixed; left: 0; top: 0; height: 100vh; height: 100dvh; }
 .prog.boss .prog-fill { background: linear-gradient(90deg, #3fae3a, #8fdc3a, #e0ff6a); box-shadow: 0 0 12px rgba(140,255,90,0.5); }
 
 #rival {
-  position: absolute; z-index: 4; pointer-events: none; display: none;
-  top: calc(env(safe-area-inset-top, 0px) + 52px); right: calc(env(safe-area-inset-right, 0px) + 10px);
-  width: 74px; padding: 5px; border-radius: 12px; background: rgba(16,12,28,0.72); border: 1px solid var(--line);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: box-shadow 0.2s, transform 0.2s;
+  position: absolute; z-index: 4; display: none; cursor: pointer;
+  top: calc(env(safe-area-inset-top, 0px) + 52px); right: calc(env(safe-area-inset-right, 0px) + 8px);
+  width: 114px; padding: 5px; border-radius: 14px; background: rgba(16,12,28,0.78); border: 1px solid var(--line);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: box-shadow 0.2s, transform 0.2s, width 0.2s;
 }
+#rival.mini { width: 82px; }
 #rival.show { display: block; }
-#rival.flash { box-shadow: 0 0 0 2px #ffd23f, 0 0 22px rgba(255,210,63,0.7); transform: scale(1.06); }
+#rival.flash { box-shadow: 0 0 0 2px #ffd23f, 0 0 22px rgba(255,210,63,0.7); transform: scale(1.04); }
 #rival.coop { border-color: rgba(140,255,120,0.45); }
-.rv-name { font-size: 10px; font-weight: 800; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; text-align: center; }
-#rvCanvas { display: block; width: 64px; height: 100px; border-radius: 6px; }
+.rv-head { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+#rvFace { width: 30px; height: 30px; flex: none; }
+.rv-info { min-width: 0; flex: 1; line-height: 1.1; }
+.rv-name { font-size: 10px; font-weight: 800; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rvCanvas { display: block; width: 104px; border-radius: 8px; }
+#rival.mini #rvCanvas { width: 72px; }
 .rv-bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,0.15); margin-top: 4px; overflow: hidden; }
 .rv-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--emerald), var(--topaz), var(--ruby)); }
-.rv-pct { font-size: 12px; font-weight: 900; text-align: center; margin-top: 2px; }
+.rv-tick { font-size: 10.5px; font-weight: 800; color: #ffd23f; text-align: center; min-height: 13px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-pct { font-size: 14px; font-weight: 900; }
 #vs.waiting .tabs, #vs.waiting .char-grid { pointer-events: none; opacity: 0.5; }
 
 .invite-banner { margin: 10px 0 4px; padding: 14px; border-radius: 16px; background: linear-gradient(180deg, rgba(255,194,58,0.16), rgba(255,90,134,0.12)); border: 1px solid rgba(255,194,58,0.45); }

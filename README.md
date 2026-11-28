@@ -117,7 +117,7 @@ Main menu → **Versus & Co-op**.
 
 ### How online play works
 - **Connection:** peer-to-peer WebRTC data channels via PeerJS (`js/net.js`). The host gets a 4-letter room code; the friend types it in to join.
-- **What's sent:** each phone runs its own garden. Only small messages travel between phones: attacks, abilities, and a coarse 24-column view of each garden for the mini display. Lag never desyncs the game.
+- **What's sent:** each phone runs its own garden. The rival panel is a live copy of your friend's real garden, rebuilt from the same seed at their screen size and kept in step by the bites, blasts and rocks their phone reports 10 times a second. It also gets their bugs' positions, sizes, glow, hybrid colors and expressions. That's about 2 KB/s. Lag never affects the game itself (`js/ghost.js`).
 - **Leaving:** if someone leaves or drops, the other player wins. Pausing an online match doesn't stop the clock.
 
 ### Testing without a second phone
@@ -147,3 +147,10 @@ Open `index.html?net=local` in two browser tabs. Host in one, join with the code
   - an anger mark when stuck in a web
 - **Hybrids:** a bug that eats a different color blends that color into its rear and glow (red + blue = purple, and so on) and wears a two-tone ring. A hybrid busts 15% bigger for ×1.5 points (+1 rock in Versus). Mixing 3 colors makes a Super Hybrid: 30% bigger, ×2 points, +2 rocks.
 - **Rock cut-in (Versus):** when 3+ of your rocks (or a boulder) land in your rival's garden, the game pauses briefly on a close-up of their garden as the rocks crash in. Tap to skip. Online, your side only slows to half speed, since your rival keeps playing.
+
+### Rival panel
+- **Live view:** the top-right panel shows the rival's actual garden with the real art: their bugs, tunnels, busts, rocks, webs and Blackout.
+- **Portrait:** their character's portrait reacts to the match: sparkles when they chain or use an ability, dizzy when your rocks land, scared when you Blackout them, an anger mark when webbed, happy when ahead, sweating when behind.
+- **Ticker:** a line under the view calls out what they just did (Chain ×3!, Boulder!, Hybrid bust!).
+- **Size:** tap the panel to make it smaller or bigger.
+- **The CPU:** plays a real copy of your garden with real bugs: it aims its drops, busts glowing bugs, chains on Hard, and uses its character's ability.

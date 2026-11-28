@@ -38,8 +38,12 @@
   <button id="btnPower" style="display:none" aria-label="Power"><span id="powerIcon">⚡</span></button>
 
   <div id="sendCam"><div class="cam-title" id="camTitle"></div><canvas id="camCv" width="380" height="500"></canvas></div>
-  <div id="rival"><div class="rv-name" id="rvName">Rival</div><canvas id="rvCanvas" width="128" height="200"></canvas>
-    <div class="rv-bar"><i id="rvBar"></i></div><div class="rv-pct" id="rvPct">0%</div></div>
+  <div id="rival">
+    <div class="rv-head"><canvas id="rvFace" width="60" height="60"></canvas><div class="rv-info"><div class="rv-name" id="rvName">Rival</div><div class="rv-pct" id="rvPct">0%</div></div></div>
+    <canvas id="rvCanvas" width="208" height="352"></canvas>
+    <div class="rv-bar"><i id="rvBar"></i></div>
+    <div class="rv-tick" id="rvTick"></div>
+  </div>
 
   <div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
 
@@ -181,6 +185,7 @@
   <script src="js/meta.js"></script>
   <script src="js/game.js"></script>
   <script src="js/net.js"></script>
+  <script src="js/ghost.js"></script>
   <script src="js/versus.js"></script>
 </body>
 </html>

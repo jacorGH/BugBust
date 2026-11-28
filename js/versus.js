@@ -22,136 +22,14 @@ const VS_CHARS = [
 const VS_ABIL = {};
 for (const c of VS_CHARS) VS_ABIL['ab_' + c.id] = { name: c.abil, icon: c.icon, color: c.color, tip: c.vs };
 const charById = id => VS_CHARS.find(c => c.id === id) || VS_CHARS[0];
+// react: seconds before busting a glowing bug · dropK: slower/faster drops · aim: how often it drops on food · chainy: waits to set up chains
 const CPU_LEVELS = [
-  { name: 'Easy', iv: 3.6, chain: 0.1, speed: 0.68, gain: 1.05 },
-  { name: 'Normal', iv: 2.3, chain: 0.25, speed: 1, gain: 1.1 },
-  { name: 'Hard', iv: 1.6, chain: 0.42, speed: 1.25, gain: 1.1 }
+  { name: 'Easy', react: 4.6, dropK: 2.1, aim: 0.2, chainy: false },
+  { name: 'Normal', react: 2.0, dropK: 1.35, aim: 0.6, chainy: false },
+  { name: 'Hard', react: 0.6, dropK: 1.0, aim: 0.95, chainy: true }
 ];
 const VS_GOAL = 0.7, VS_TIME = 240, COOP_TIME = 240, WARN_T = 2.8;
-const MINI_COLS = 24;
 const VS_TUNE = { pairs: 0.4, triples: 0.08, blast: 0.62, bite: 0.45, pods: 1, nectar: 1, goal: 0.7, dropCD: 3.7, maxAlive: 5 };
-
-// ---------- CPU rival: a light model of a garden, cleared by imaginary bugs ----------
-class CpuBoard {
-  constructor(seed, W, H, topY, diff) {
-    const R = this.R = mulberry32(seed ^ 0x5eed1);
-    this.cols = MINI_COLS; this.cpx = W / this.cols; this.rows = Math.round(H / this.cpx);
-    this.W = W; this.H = H; this.top = Math.round(topY / this.cpx);
-    this.L = CPU_LEVELS[diff] || CPU_LEVELS[1];
-    const g = this.g = new Uint8Array(this.cols * this.rows);
-    for (let r = this.top; r < this.rows; r++) for (let c = 0; c < this.cols; c++) g[r * this.cols + c] = 1;
-    const blob = (t, n, rad) => { for (let i = 0; i < n; i++) this.stamp((2 + R() * (this.cols - 4)) * this.cpx, (this.top + 3 + R() * (this.rows - this.top - 4)) * this.cpx, rad * this.cpx, t); };
-    blob(2, 7, 1.6); blob(3, 6, 1.2);
-    this.total = 0; for (const v of g) if (v) this.total++;
-    this.bugs = []; this.chainQ = []; this.inc = [];
-    this.nextBust = 3.5; this.stun = 0; this.slow = 0; this.charge = 0; this.atk = 0; this.spawnT = 0.5;
-    this.ch = VS_CHARS[(R() * VS_CHARS.length) | 0];
-  }
-  idx(x, y) { const c = (x / this.cpx) | 0, r = (y / this.cpx) | 0; return c < 0 || r < 0 || c >= this.cols || r >= this.rows ? -1 : r * this.cols + c; }
-  stamp(x, y, rad, t) {
-    let n = 0;
-    for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
-      const dx = (c + 0.5) * this.cpx - x, dy = (r + 0.5) * this.cpx - y;
-      if (dx * dx + dy * dy <= rad * rad && this.g[r * this.cols + c] !== t) { this.g[r * this.cols + c] = t; n++; }
-    }
-    return n;
-  }
-  carve(x, y, rad, maxT) {
-    let n = 0;
-    for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
-      const i = r * this.cols + c, t = this.g[i];
-      if (!t || t > maxT) continue;
-      const dx = (c + 0.5) * this.cpx - x, dy = (r + 0.5) * this.cpx - y;
-      if (dx * dx + dy * dy <= rad * rad) { this.g[i] = 0; n++; }
-    }
-    return n;
-  }
-  remaining() { let n = 0; for (const v of this.g) if (v) n++; return n; }
-  progress() { return clamp(1 - this.remaining() / this.total, 0, 1); }
-  surface(c) { for (let r = 0; r < this.rows; r++) if (this.g[r * this.cols + c]) return r; return this.rows; }
-  findFood(maxT) {
-    for (let k = 0; k < 14; k++) {
-      const c = (this.R() * this.cols) | 0, r0 = this.surface(c);
-      for (let r = r0; r < this.rows; r++) { const t = this.g[r * this.cols + c]; if (t && t <= maxT) return [(c + 0.5) * this.cpx, (r + 0.5) * this.cpx]; if (t > maxT) break; }
-    }
-    for (let i = 0; i < this.g.length; i++) { const t = this.g[i]; if (t && t <= maxT) return [((i % this.cols) + 0.5) * this.cpx, (((i / this.cols) | 0) + 0.5) * this.cpx]; }
-    return null;
-  }
-  addRock(big) {
-    const c = 1 + ((this.R() * (this.cols - 2)) | 0), r = Math.max(this.top, this.surface(c) - (big ? 0 : 1));
-    this.stamp((c + 0.5) * this.cpx, (r + 0.5) * this.cpx, (big ? 2.9 : 1.25) * this.cpx, 3);
-  }
-  // returns attack points to send this frame (already countered against its own incoming)
-  update(dt, hooks) {
-    for (const e of this.inc) e.t -= dt;
-    while (this.inc.length && this.inc[0].t <= 0) {
-      const e = this.inc.shift();
-      if (hooks.landed) hooks.landed(e.n, e.big, this.view());
-      for (let i = 0; i < e.n; i++) this.addRock(e.big);
-    }
-    if (this.stun > 0) { this.stun -= dt; return; }
-    const k = (this.slow > 0 ? 0.35 : 1) * this.L.speed; this.slow -= dt;
-    // imaginary bugs: drop in, crawl to food, eat, swell
-    this.spawnT -= dt * k;
-    if (this.spawnT <= 0 && this.bugs.length < 5) {
-      this.spawnT = 1.6 + this.R() * 1.2;
-      this.bugs.push({ x: (0.15 + this.R() * 0.7) * this.W, y: this.top * this.cpx - 6, si: [0, 1, 2, 3, this.ch.si][(this.R() * 5) | 0], mass: 8, tgt: null });
-    }
-    for (const b of this.bugs) {
-      const maxT = b.mass > 70 ? 3 : b.mass > 40 ? 2 : 1;
-      if (!b.tgt || !this.g[this.idx(b.tgt[0], b.tgt[1])]) b.tgt = this.findFood(maxT);
-      if (!b.tgt) { b.mass += dt * 3; continue; }
-      const dx = b.tgt[0] - b.x, dy = b.tgt[1] - b.y, d = Math.hypot(dx, dy), sp = 42 * k;
-      if (d > 3) { b.x += dx / d * Math.min(d, sp * dt); b.y += dy / d * Math.min(d, sp * dt); }
-      b.eatT = (b.eatT || 0) - dt * k;
-      if (b.eatT <= 0) { b.eatT = 0.1; const n = this.carve(b.x, b.y, 6 + Math.sqrt(b.mass) * 1.6, maxT); b.mass = Math.min(95, b.mass + n * this.L.gain); }
-    }
-    const ripe = () => this.bugs.filter(b => b.mass >= 34).sort((a, b) => b.mass - a.mass);
-    const pop = (b, depth) => {
-      this.bugs.splice(this.bugs.indexOf(b), 1);
-      const r = 6 + Math.sqrt(b.mass) * 2;
-      this.carve(b.x, b.y, r * 3.0 + 14, 3);
-      this.atk += 1 + depth * 1.5 + (b.mass >= 60 ? 0.5 : 0);
-      this.charge += (0.1 + depth * 0.05) * this.ch.rate;
-      hooks.pop && hooks.pop(b, depth);
-    };
-    for (let i = this.chainQ.length - 1; i >= 0; i--) {
-      const q = this.chainQ[i]; q.t -= dt;
-      if (q.t > 0) continue;
-      this.chainQ.splice(i, 1);
-      if (this.bugs.includes(q.b)) {
-        pop(q.b, q.d);
-        const nx = ripe()[0];
-        if (nx && this.R() < this.L.chain + 0.15) this.chainQ.push({ b: nx, d: q.d + 1, t: 0.3 });
-      }
-    }
-    this.nextBust -= dt * k;
-    if (this.nextBust <= 0) {
-      const r = ripe();
-      if (r.length) {
-        this.nextBust = this.L.iv * (0.7 + this.R() * 0.6);
-        pop(r[0], 0);
-        if (r[1] && this.R() < this.L.chain) this.chainQ.push({ b: r[1], d: 1, t: 0.3 });
-      } else this.nextBust = 0.4;
-    }
-    if (!this.chainQ.length && this.atk >= 1) {
-      let n = Math.floor(this.atk); this.atk -= n;
-      while (n > 0 && this.inc.length) { const e = this.inc[0], w = e.big ? 5 : 1; if (e.big && n < 5) break; n -= w; if (--e.n <= 0) this.inc.shift(); }
-      if (n > 0) hooks.attack(n);
-    }
-    if (this.charge >= 1) {
-      this.charge = 0;
-      const id = this.ch.id;
-      if (id === 'beetle' || id === 'firefly' || id === 'spider') hooks.ability(id);
-      else if (id === 'ant') this.inc = [];
-      else for (const b of this.bugs) b.mass = Math.max(b.mass, 36);
-    }
-  }
-  view() {
-    let s = ''; for (const v of this.g) s += v;
-    return { cols: this.cols, rows: this.rows, top: this.top, s, b: this.bugs.map(b => [b.x / this.W, b.y / this.W, (6 + Math.sqrt(b.mass) * 2) / this.W, b.si, b.mass >= 34 ? 1 : 0]) };
-  }
-}
 
 // ---------- lobby ----------
 const VSL = { mode: 'versus', link: null, code: '', ready: { me: false, them: false }, rivalHello: null, busy: false };
@@ -322,30 +200,43 @@ function startMatch(o) {
   G.vs = {
     mode: o.mode, role: o.role, link: o.link || null, seed: o.seed, char: ch, diff: o.diff || 0,
     goal: o.mode === 'versus' ? VS_TUNE.goal : 2, timeLeft: o.mode === 'versus' ? VS_TIME : COOP_TIME,
-    cd: 3.6, over: false, atk: 0, atkIdle: 0, incoming: [], rocks: [], shield: 0, dark: 0, stT: 0, gridT: 0, endWait: 0,
-    rival: { name: o.cpu ? `CPU · ${CPU_LEVELS[o.diff].name}` : (o.rival && o.rival.name) || 'Rival', ch: rivalCh, p: 0, view: null, flash: 0, chain: 0 },
-    cpuOpts: o.cpu ? { diff: o.diff } : null, cpu: null, boss: null,
+    cd: 3.6, over: false, atk: 0, atkIdle: 0, incoming: [], rocks: [], shield: 0, dark: 0, stT: 0, itT: 0, endWait: 0, ev: [], metaQ: [],
+    rival: { name: o.cpu ? `CPU · ${CPU_LEVELS[o.diff].name}` : (o.rival && o.rival.name) || 'Rival', ch: rivalCh, p: 0, flash: 0, chain: 0,
+      mood: '', moodT: 0, moodAge: 0, tick: '', tickT: 0 },
+    ghost: null, cpuOpts: o.cpu ? { diff: o.diff } : null, cpu: null, boss: null,
     stats: { sent: 0, countered: 0, taken: 0, abil: 0 }, cdStep: 4
   };
   VSL.ready = { me: false, them: false };
   UI.obj.style.display = 'none';
   requestAnimationFrame(() => {
     startLevel(9, false, false);
-    const T = G.terrain, v = G.vs;
-    if (v.cpuOpts) v.cpu = new CpuBoard(v.seed, T.W, T.H, T.topY, v.cpuOpts.diff);
+    const T = G.terrain, v = G.vs, area = T.W * (T.H - T.topY);
+    v.started = true;
+    if (v.cpuOpts) { v.cpu = new CpuPlayer(v.seed, T, area, v.cpuOpts.diff); v.ghost = v.cpu.g; v.rival.ch = v.cpu.ch; }
+    if (v.link) {
+      // every bite and blast in my garden is replayed on my friend's copy of it
+      const oe = T.eat.bind(T), ob = T.blast.bind(T), r1 = x => Math.round(x * 10) / 10;
+      T.eat = (x, y, r, maxT) => { const res = oe(x, y, r, maxT); if (res.n && !v.over) v.ev.push(EV_EAT, r1(x), r1(y), r1(r), maxT); return res; };
+      T.blast = (x, y, r) => { const n = ob(x, y, r); if (!v.over) v.ev.push(EV_BLAST, r1(x), r1(y), r1(r)); return n; };
+      vsSend({ t: 'meta', W: T.W, H: T.H, top: T.topY, area, si: v.char.si });
+    }
     if (v.mode === 'coop' && v.role !== 'guest') {
       const max = v.link ? 90 : 45;
       v.boss = { hp: max, max, t: 12, stun: 0, wave: 0, sendT: 0 };
     } else if (v.mode === 'coop') v.boss = { hp: 90, max: 90, t: 99, stun: 0, wave: 0 };
     Music.setWorld(v.seed % 6);
     setupRivalPanel();
+    const q = v.metaQ; v.metaQ = [];
+    for (const m of q) vsReceive(m);
   });
 }
-function vsConfig(area) {
-  const v = G.vs, c = levelConfig(9, area);
-  c.theme = THEMES[Math.abs(v.seed) % THEMES.length];
-  c.hive = false; c.supply = 9999; c.goal = v.goal;
-  c.species = [...new Set([0, 1, 2, 3, v.char.si])];
+function vsConfig(area) { const c = vsConfigFor(area, G.vs.seed, G.vs.char.si); c.goal = G.vs.goal; return c; }
+// same inputs give the same garden, which is how a friend's garden is rebuilt on your phone
+function vsConfigFor(area, seed, charSi) {
+  const c = levelConfig(9, area);
+  c.theme = THEMES[Math.abs(seed) % THEMES.length];
+  c.hive = false; c.supply = 9999; c.goal = VS_TUNE.goal;
+  c.species = [...new Set([0, 1, 2, 3, charSi])];
   c.dropTime = 1.7; c.ripeTime = 9; c.maxAlive = VS_TUNE.maxAlive; c.dropCD = VS_TUNE.dropCD;
   c.rocks = Math.round(c.rocks * 0.6);
   c.blastMul = VS_TUNE.blast; c.biteMul = VS_TUNE.bite;
@@ -364,8 +255,8 @@ function cpuReceive(m) {
   if (m.t === 'atk') c.inc.push({ n: m.n, big: 0, t: WARN_T });
   else if (m.t === 'ab') {
     if (m.id === 'boulder') c.inc.push({ n: 1, big: 1, t: WARN_T });
-    else if (m.id === 'blackout') c.slow = 6;
-    else if (m.id === 'web') c.stun = 5;
+    else if (m.id === 'blackout') { c.slow = 6; c.g.dark = 6; rivalMood('scared', 2); }
+    else if (m.id === 'web') { for (const b of c.g.bugs) b.webT = 5; rivalMood('angry', 2); }
   }
 }
 
@@ -373,7 +264,12 @@ function cpuReceive(m) {
 function vsAddAtk(a) { const v = G.vs; if (!v || v.over || v.cd > 0) return; v.atk += a; v.atkIdle = 0; }
 function vsOnBust(b, depth, cm) {
   vsAddAtk(1 + depth * 1.5 + (b.mass >= 60 ? 0.5 : 0) + Math.max(0, cm - 1) * 1.0 + (b.mix ? b.mix.length : 0));
-  if (depth >= 1 && G.vs.link) vsSend({ t: 'chain', n: depth + 1 });
+  const v = G.vs;
+  if (v.link) {
+    const rp = b.rearPos(); v.ev.push(EV_POP, Math.round(rp.x), Math.round(rp.y), Math.round(blastR(b)), b.si);
+    if (depth >= 1) vsSend({ t: 'chain', n: depth + 1 });
+    if (b.mix && b.mix.length && depth === 0) vsSend({ t: 'ev', s: b.mix.length > 1 ? '🌈 Super Hybrid bust!' : '🎨 Hybrid bust!' });
+  }
 }
 function incWeight(list) { return list.reduce((s, e) => s + e.n * (e.big ? 5 : 1), 0); }
 function flushAttack() {
@@ -415,17 +311,22 @@ function vsReceive(m) {
     case 'ab':
       if (v.over) return;
       if (m.id === 'boulder') { v.incoming.push({ n: 1, big: 1, t: WARN_T }); showBanner('BOULDER INCOMING!', 'Bust 5+ to counter it', 1600, true); sfx('whistle'); }
-      else if (m.id === 'blackout') { v.dark = 6; showBanner('BLACKOUT!', 'Only glowing bugs show', 1500, true); sfx('zap'); }
+      else if (m.id === 'blackout') { v.dark = 6; showBanner('BLACKOUT!', 'Only glowing bugs show', 1500, true); sfx('zap'); if (v.link) vsSend({ t: 'hit', id: 'blackout' }); }
       else if (m.id === 'web') { for (const b of G.bugs) b.webT = 5; showBanner('WEBBED!', 'Your bugs are stuck for 5s', 1500, true); sfx('chomp'); }
       break;
-    case 'st':
-      v.rival.p = m.p;
-      if (m.g) v.rival.view = { cols: m.c, rows: m.r, top: m.top, s: m.g, b: m.b || [] };
-      else if (v.rival.view && m.b) v.rival.view.b = m.b;
-      v.rival.dirty = true;
+    case 'meta':
+      if (!v.started) { v.metaQ.push(m); break; }
+      try { v.ghost = new GhostBoard({ W: m.W, H: m.H, top: m.top, area: m.area, seed: v.seed, charSi: m.si }); } catch (e) { v.ghost = null; }
       break;
-    case 'chain': v.rival.flash = 1; v.rival.chain = m.n; break;
-    case 'landed': showCutIn(m.n, !!m.big, v.rival.view); break;
+    case 'st':
+      if (!v.started || (!v.ghost && v.metaQ.length)) { v.metaQ.push(m); break; }
+      v.rival.p = m.p;
+      if (v.ghost) { v.ghost.applyEvents(m.e); v.ghost.setState(m); }
+      break;
+    case 'chain': v.rival.flash = 1; v.rival.chain = m.n; rivalTick(`⚡ Chain ×${m.n}!`); rivalMood('excited', 1.6); break;
+    case 'ev': rivalTick(m.s); rivalMood('excited', 1.2); break;
+    case 'landed': showCutIn(m.n, !!m.big); rivalMood('dizzy', 2); break;
+    case 'hit': if (m.id === 'blackout') rivalMood('scared', 2); else if (m.id === 'web') rivalMood('angry', 2); break;
     case 'win': if (!v.over) vsFinish(false, `${v.rival.name} cleared ${Math.round(v.goal * 100)}% first`); break;
     case 'end': if (!v.over) vsFinish(m.win, m.why); break;
     case 'dmg': if (v.role === 'host') bossDamage(m.n, false); break;
@@ -466,6 +367,7 @@ function vsAbility() {
   const v = G.vs, pw = G.power;
   if (!pw || v.over || v.cd > 0 || pw.charge < 1) { UI.power.classList.remove('nope'); void UI.power.offsetWidth; UI.power.classList.add('nope'); return; }
   pw.charge = 0; v.stats.abil++;
+  if (v.link) vsSend({ t: 'ev', s: `${v.char.icon} ${v.char.abil}!` });
   const ch = v.char, coop = v.mode === 'coop', T = G.terrain;
   showBanner(ch.abil + '!', coop ? ch.coop : ch.vs, 1500, true);
   G.flash.a = 0.35; G.flash.c = ch.color;
@@ -526,6 +428,7 @@ function spawnRocks(e) {
 function rockLand(r) {
   const T = G.terrain;
   T.addRock(r.x, r.y, r.s, mulberry32(r.seed));
+  if (G.vs.link) G.vs.ev.push(EV_ROCK, Math.round(r.x), Math.round(r.y), Math.round(r.s * 10) / 10, r.seed);
   for (const b of G.bugs) {
     if (b.dead || b.primed || b.sp.shell) continue;
     const d = Math.hypot(b.x - r.x, b.y - r.y);
@@ -574,26 +477,38 @@ function vsUpdate(dt) {
   updateRocks(dt);
   // rival
   if (v.cpu) {
-    v.cpu.update(dt, {
+    // during a cut-in the CPU keeps moving (slowly) so you can watch the rocks land
+    const cdt = v.cam ? dt / v.cam.slow * 0.55 : dt;
+    v.cpu.update(cdt, {
       attack: n => vsReceive({ t: 'atk', n }),
-      ability: id => vsReceive({ t: 'ab', id: id === 'beetle' ? 'boulder' : id === 'firefly' ? 'blackout' : 'web' }),
-      pop: (b, d) => { if (d >= 1) { v.rival.flash = 1; v.rival.chain = d + 1; } },
-      landed: (n, big, view) => showCutIn(n, big, view)
+      ability: id => { vsReceive({ t: 'ab', id: id === 'beetle' ? 'boulder' : id === 'firefly' ? 'blackout' : 'web' }); rivalMood('excited', 1.5); },
+      chain: n => { v.rival.flash = 1; v.rival.chain = n; rivalTick(`⚡ Chain ×${n}!`); rivalMood('excited', 1.6); },
+      landed: (n, big) => { showCutIn(n, big); rivalMood('dizzy', 2); },
+      event: s => rivalTick(s)
     });
-    v.rival.p = v.cpu.progress(); v.rival.view = v.cpu.view(); v.rival.dirty = true;
-  }
-  bossUpdate(dt);
-  // tell the other phone what my garden looks like
+    v.rival.p = v.cpu.progress();
+  } else if (v.ghost) { v.ghost.update(dt); v.ghost.tickPuppets(dt); }
+    bossUpdate(dt);
+  // tell the other phone what my garden looks like: changes since last time + my bugs
   if (v.link) {
     v.stT -= dt;
     if (v.stT <= 0) {
-      v.stT = 0.25; v.gridT--;
-      const m = { t: 'st', p: +T.progress().toFixed(3), b: G.bugs.filter(b => !b.dead).slice(0, 14).map(b => [+(b.x / T.W).toFixed(3), +(b.y / T.W).toFixed(3), +(b.r / T.W).toFixed(3), b.si, b.ripe ? 1 : 0]) };
-      if (v.gridT <= 0) { v.gridT = 2; const s = T.snapshot(MINI_COLS); m.g = s.s; m.c = s.cols; m.r = s.rows; m.top = Math.floor(T.topY / (T.W / MINI_COLS)); }
+      v.stT = 0.1;
+      const r = Math.round, d = G.dangler;
+      const m = { t: 'st', p: +T.progress().toFixed(3), e: v.ev,
+        b: G.bugs.filter(b => !b.dead).slice(0, 16).map(b => [b.id, r(b.x), r(b.y), r(b.angle * 100), r(b.displayR * 10), r(b.displayFill * 100), b.si,
+          (b.ripe ? 1 : 0) | (b.flip ? 2 : 0) | (b.state === 'air' ? 4 : 0) | (b.primed ? 8 : 0) | (b.webT > 0 ? 16 : 0) | (b.state === 'fly' ? 32 : 0),
+          b.mix && b.mix.length ? b.mix.join('') : '', b.moodT > 0.2 ? Math.max(0, MOODS.indexOf(b.mood)) : 0]) };
+      if (d) m.d = [r(d.x), r(danglerY()), d.bug.si, ...(d.extras || []).map(e => e.si)];
+      if (v.rocks.length) m.k = v.rocks.filter(q => q.delay <= 0).map(q => [r(q.x), r(q.y), r(q.s)]);
+      if (v.dark > 0) m.dk = 1;
+      if ((v.itT -= 1) <= 0) { v.itT = 5; m.i = G.items.filter(it => !it.dead).map(it => [it.id, r(it.x), r(it.y)]); }
+      v.ev = [];
       vsSend(m);
     }
   }
-  drawRivalPanel();
+  updateRivalMood(dt);
+    drawRivalPanel();
   // win / lose
   const me = T.progress();
   if (v.mode === 'versus') {
@@ -690,51 +605,66 @@ function setupRivalPanel() {
   const solo = v.mode === 'coop' && !v.link;
   el.classList.toggle('show', !solo);
   el.classList.toggle('coop', v.mode === 'coop');
+  el.classList.toggle('mini', !!vsSave().mini);
   $('rvName').textContent = (v.mode === 'coop' ? '🤝 ' : '') + v.rival.name;
-  $('rvPct').textContent = '0%';
+  $('rvPct').textContent = '0%'; $('rvTick').textContent = '';
+  G.items.forEach((it, i) => it.id = i);
+  if (!$('rvCanvas').getContext('2d')) return;
+  const c = $('rvCanvas').getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 999, 999);
 }
-function drawMini(cv, V, cssW, maxH, grid, rocks) {
-  const top = Math.max(0, (V.top || 0) - 2), rows = V.rows - top;
-  const chh = Math.min(maxH, Math.round(cssW * rows / V.cols)), d = 2;
-  if (cv.width !== cssW * d || cv.height !== chh * d) { cv.width = cssW * d; cv.height = chh * d; cv.style.width = cssW + 'px'; cv.style.height = chh + 'px'; }
-  const x = cv.getContext('2d'), sx = cv.width / V.cols, sy = cv.height / rows;
-  x.fillStyle = '#140e1c'; x.fillRect(0, 0, cv.width, cv.height);
-  const cols = [null, '#6e4a2c', '#a8763e', '#8f96a3'];
-  for (let rr = 0; rr < rows; rr++) for (let c = 0; c < V.cols; c++) {
-    const t = grid ? grid[(rr + top) * V.cols + c] : +V.s[(rr + top) * V.cols + c]; if (!t) continue;
-    x.fillStyle = cols[t] || cols[1]; x.fillRect(c * sx, rr * sy, Math.ceil(sx), Math.ceil(sy));
+// the rival's face reacts to the match
+function rivalMood(m, dur) { const r = G.vs && G.vs.rival; if (!r) return; if (r.mood !== m || r.moodT <= 0) r.moodAge = 0; r.mood = m; r.moodT = dur; }
+function rivalTick(s) { const r = G.vs && G.vs.rival; if (!r) return; r.tick = s; r.tickT = 2.2; }
+function updateRivalMood(dt) {
+  const v = G.vs, r = v.rival;
+  if (r.moodT > 0) { r.moodT -= dt; r.moodAge += dt; }
+  else if (v.mode === 'versus') {
+    const lead = r.p - G.terrain.progress();
+    if (lead > 0.12) rivalMood('happy', 1.2); else if (lead < -0.15) rivalMood('hungry', 1.2);
   }
-  const k = cv.width;
-  for (const b of V.b || []) {
-    const bx = b[0] * k, by = b[1] * k - top * (k / V.cols), br = Math.max(2.5, b[2] * k * 1.1);
-    const col = (SPECIES[b[3]] || SPECIES[0]).c;
-    if (b[4]) { x.shadowColor = col; x.shadowBlur = 8; }
-    x.fillStyle = col; x.beginPath(); x.arc(bx, by, br, 0, TAU); x.fill(); x.shadowBlur = 0;
+  if (r.tickT > 0) { r.tickT -= dt; if (r.tickT <= 0) r.tick = ''; }
+}
+const FACE_IMG = {};
+function faceImg(id) { if (!FACE_IMG[id]) { const im = new Image(); im.src = `sprites/setD/${id}-idle.png`; FACE_IMG[id] = im; } return FACE_IMG[id]; }
+function drawFace(cv, ch, r) {
+  const d = 2, S = 30;
+  if (cv.width !== S * d) { cv.width = cv.height = S * d; }
+  const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, S, S);
+  const col = ch ? ch.color : '#888';
+  const g = c.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2);
+  g.addColorStop(0, rgba(col, 0.55)); g.addColorStop(1, rgba(col, 0.12));
+  c.save(); c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 1, 0, TAU); c.fillStyle = g; c.fill(); c.clip();
+  const im = ch && faceImg(ch.id), m = r.moodT > 0 ? r.mood : '';
+  if (im && im.complete && im.naturalWidth) {
+    const wob = m === 'dizzy' ? Math.sin(r.moodAge * 11) * 0.25 : 0, jit = m === 'scared' ? Math.sin(r.moodAge * 70) * 0.8 : 0;
+    const hop = m === 'excited' || m === 'happy' ? -Math.abs(Math.sin(r.moodAge * 9)) * 2.5 : 0;
+    c.translate(S / 2 + jit, S / 2 + 3 + hop); c.rotate(wob); c.scale(-1, 1);
+    c.drawImage(im, -S * 0.72, -S * 0.72, S * 1.44, S * 1.44);
   }
-  if (rocks) for (const r of rocks) {
-    if (r.delay > 0 || r.landed) continue;
-    const rx = (r.c + 0.5) * sx, ry = (r.y - top + 0.5) * sy, rs = (r.big ? 2.6 : 1.15) * sx;
-    const g = x.createRadialGradient(rx - rs * 0.3, ry - rs * 0.3, 1, rx, ry, rs);
-    g.addColorStop(0, '#e2e6ee'); g.addColorStop(1, '#5d636e');
-    x.fillStyle = g; x.beginPath(); x.ellipse(rx, ry, rs, rs * 0.82, 0, 0, TAU); x.fill();
-    x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(rx, ry - rs * 1.2); x.lineTo(rx, ry - rs * 3); x.stroke();
+  c.restore();
+  c.strokeStyle = col; c.lineWidth = 1.6; c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 1, 0, TAU); c.stroke();
+  if (m) drawEmote(c, { mood: m, moodT: r.moodT, moodAge: r.moodAge, displayR: 9, angle: 0, x: S * 0.62, y: S * 0.62, col });
+}
+function drawRivalPanel() {
+  const v = G.vs, r = v.rival;
+  if (!$('rival').classList.contains('show')) return;
+  $('rvPct').textContent = Math.floor(r.p * 100) + '%';
+  $('rvBar').style.width = Math.min(100, r.p / (v.mode === 'versus' ? v.goal : 1) * 100).toFixed(1) + '%';
+  $('rival').classList.toggle('flash', r.flash > 0.5);
+  if ($('rvTick').textContent !== r.tick) $('rvTick').textContent = r.tick;
+  drawFace($('rvFace'), r.ch, r);
+  if (v.ghost && !v.cam) {
+    v.panelSkip = !v.panelSkip;
+    if (!v.panelSkip || v.ghost.dark > 0) v.ghost.render($('rvCanvas'), vsSave().mini ? 72 : 104, vsSave().mini ? 120 : 176);
   }
-  return { sx, sy, top };
 }
 
-// ---------- "your rocks landed" cut-in: a quick pause on the rival's garden ----------
-function showCutIn(n, big, view) {
-  const v = G.vs; if (!v || v.over || !view) return;
+// ---------- "your rocks landed" cut-in: a quick look at the rival's garden ----------
+function showCutIn(n, big) {
+  const v = G.vs; if (!v || v.over) return;
   v.rival.flash = 1;
-  if (!(n >= 3 || big) || v.cam || (v.camCD || 0) > 0 || fxScale() < 1) return;
-  const g = Uint8Array.from(view.s, ch => +ch), cols = view.cols, top = view.top || 0;
-  const surface = c => { for (let r = top; r < view.rows; r++) if (g[r * cols + c]) return r; return view.rows - 1; };
-  const rocks = [], count = big ? 1 : Math.min(n, 10);
-  for (let i = 0; i < count; i++) {
-    const c = 1 + ((Math.random() * (cols - 2)) | 0);
-    rocks.push({ c, y: top - 5 - Math.random() * 2, vy: 0, to: Math.max(top, surface(c) - 1), big, delay: i * 0.07 });
-  }
-  v.cam = { t: 0, dur: big ? 1.9 : 1.6, view, grid: g, rocks, puffs: [], shake: 0, last: performance.now(), slow: v.cpu ? 0.1 : 0.5 };
+  if (!(n >= 3 || big) || v.cam || (v.camCD || 0) > 0 || fxScale() < 1 || !v.ghost) return;
+  v.cam = { t: 0, dur: big ? 2.1 : 1.8, last: performance.now(), slow: v.cpu ? 0.1 : 0.5 };
   v.camCD = 4;
   $('camTitle').innerHTML = big ? `🪨 BOULDER hits <b>${v.rival.name}</b>!` : `+${n} rocks hit <b>${v.rival.name}</b>!`;
   $('sendCam').classList.add('show');
@@ -744,49 +674,17 @@ function drawCutIn() {
   const v = G.vs, cam = v && v.cam; if (!cam) return;
   const now = performance.now(), dt = Math.min(0.05, (now - cam.last) / 1000); cam.last = now;
   cam.t += dt;
-  const V = cam.view, cols = V.cols;
-  for (const r of cam.rocks) {
-    if (r.landed) continue;
-    if (r.delay > 0) { r.delay -= dt; continue; }
-    r.vy += 160 * dt; r.y += r.vy * dt;
-    if (r.y >= r.to) {
-      r.landed = true;
-      const rad = r.big ? 2.7 : 1.2;
-      for (let rr = Math.floor(r.to - rad); rr <= r.to + rad; rr++) for (let c = Math.floor(r.c - rad); c <= r.c + rad; c++) {
-        if (rr < 0 || c < 0 || c >= cols || rr >= V.rows) continue;
-        if ((c - r.c) ** 2 + (rr - r.to) ** 2 <= rad * rad) cam.grid[rr * cols + c] = 3;
-      }
-      cam.shake = r.big ? 9 : Math.max(cam.shake, 4);
-      cam.puffs.push({ c: r.c, r: r.to, t: 0, big: r.big });
-      sfx(r.big ? 'boom' : 'chomp');
-    }
+  if (v.ghost) {
+    const sh = v.ghost.shake;
+    $('sendCam').style.setProperty('--sx', ((Math.random() - 0.5) * sh * 0.6).toFixed(1) + 'px');
+    $('sendCam').style.setProperty('--sy', ((Math.random() - 0.5) * sh * 0.6).toFixed(1) + 'px');
+    v.ghost.render($('camCv'), 200, 300);
   }
-  const cv = $('camCv'), m = drawMini(cv, V, 190, 270, cam.grid, cam.rocks), x = cv.getContext('2d');
-  for (const p of cam.puffs) {
-    p.t += dt; if (p.t > 0.5) continue;
-    const px = (p.c + 0.5) * m.sx, py = (p.r - m.top + 0.5) * m.sy, rad = (p.big ? 5 : 2.4) * m.sx * (0.5 + p.t * 2);
-    x.strokeStyle = `rgba(255,230,180,${(1 - p.t * 2).toFixed(2)})`; x.lineWidth = 3;
-    x.beginPath(); x.arc(px, py, rad, 0, TAU); x.stroke();
-  }
-  cam.shake *= 0.85;
-  $('sendCam').style.setProperty('--sx', ((Math.random() - 0.5) * cam.shake).toFixed(1) + 'px');
-  $('sendCam').style.setProperty('--sy', ((Math.random() - 0.5) * cam.shake).toFixed(1) + 'px');
   if (cam.t >= cam.dur) endCutIn();
 }
 function endCutIn() {
   const v = G.vs; if (v) v.cam = null;
   $('sendCam').classList.remove('show');
-}
-
-function drawRivalPanel() {
-  const v = G.vs, r = v.rival, cv = $('rvCanvas');
-  if (!$('rival').classList.contains('show')) return;
-  $('rvPct').textContent = Math.floor(r.p * 100) + '%' + (v.mode === 'versus' ? '' : '');
-  $('rvBar').style.width = Math.min(100, r.p / (v.mode === 'versus' ? v.goal : 1) * 100).toFixed(1) + '%';
-  $('rival').classList.toggle('flash', r.flash > 0.5);
-  if (!r.dirty || !r.view) return;
-  r.dirty = false;
-  drawMini(cv, r.view, 64, 110);
 }
 
 // ---------- drawing in the garden ----------
@@ -875,6 +773,7 @@ $('vsHost').onclick = vsHost;
 $('vsJoin').onclick = vsJoin;
 $('vsCpu').onclick = startCpu;
 $('vsRematch').onclick = vsRematch;
+$('rival').onclick = () => { const S = vsSave(); S.mini = !S.mini; persist(); $('rival').classList.toggle('mini', S.mini); };
 $('vsResMenu').onclick = () => { goMenu(); };
 if (/[?&]net=local\b/.test(location.search)) document.body.classList.add('net-local');
 
