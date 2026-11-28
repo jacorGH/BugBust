@@ -135,3 +135,15 @@ Open `index.html?net=local` in two browser tabs. Host in one, join with the code
 - **Friend side:** tapping the link opens BugBust with an invite card: pick a bug → **Join Jacob's Room**.
 - **No share sheet** (e.g. desktop): **Text** and **Copy link** buttons appear instead.
 - **For the store apps:** the same link opens the app when it's installed. Setup is in `store-assets/deep-links/README.md`.
+
+## Pairs, expressions and hybrids
+- **Pairs:** from level 4 on, the swinging dangler sometimes carries 2 bugs (3 from level 11) that drop together, Puyo-style. Matching colors fuse into one big bug. The NEXT tray shows stacked pairs. Versus uses more pairs: 40% doubles, 8% triples.
+- **Expressions:** faces react to what's happening:
+  - ♥ eating, merging or sipping nectar
+  - **!!** scared of a nearby hunter, while the hunter shows an anger mark
+  - ✦ sparkles when a bug ripens
+  - dizzy stars when knocked around by a blast or a rock
+  - a sweat drop when starving
+  - an anger mark when stuck in a web
+- **Hybrids:** a bug that eats a different color blends that color into its rear and glow (red + blue = purple, and so on) and wears a two-tone ring. A hybrid busts 15% bigger for ×1.5 points (+1 rock in Versus). Mixing 3 colors makes a Super Hybrid: 30% bigger, ×2 points, +2 rocks.
+- **Rock cut-in (Versus):** when 3+ of your rocks (or a boulder) land in your rival's garden, the game pauses briefly on a close-up of their garden as the rocks crash in. Tap to skip. Online, your side only slows to half speed, since your rival keeps playing.

@@ -33,8 +33,9 @@ const G = {
   },
   onRipe(b) {
     sfx('ripe');
-    this.fx.sparks(b.x, b.y, SPECIES[b.si].c, 14, 90);
-    if (this.fx.texts.length < 6) this.fx.text(b.x, b.y - b.r - 12, 'RIPE!', SPECIES[b.si].c, 15, 0.9);
+    b.emote('excited', 1.5);
+    this.fx.sparks(b.x, b.y, b.col, 14, 90);
+    if (this.fx.texts.length < 6) this.fx.text(b.x, b.y - b.r - 12, 'RIPE!', b.col, 15, 0.9);
     hint('ripe', 'Tap a glowing bug to BUST it!', 'Bigger bugs blast bigger holes');
   },
   onEat(b, n) {
@@ -125,6 +126,11 @@ function startLevel(n, demo = false, daily = false) {
   resize();
   const top = Math.max(PH * 0.22, G.hudBottom + 84);
   G.cfg = G.vs ? vsConfig(CW * (PH - top)) : levelConfig(n, CW * (PH - top), daily);
+  // Puyo-style pieces: 2 (sometimes 3) bugs that drop together
+  if (G.cfg.pairs === undefined) {
+    G.cfg.pairs = demo ? 0.3 : daily ? 0.3 : n >= 4 ? Math.min(0.38, 0.14 + n * 0.007) : 0;
+    G.cfg.triples = !demo && n >= 11 ? Math.min(0.12, 0.04 + n * 0.002) : 0;
+  }
   const seed = G.vs ? G.vs.seed : demo ? (Math.random() * 1e9) | 0 : daily ? +todayKey() : n * 7919 + 13;
   G.terrain = new Terrain(CW, PH, DPR, top, G.cfg, mulberry32(seed));
   G.items = spawnItems(G.terrain, G.cfg, mulberry32(seed + 77));
@@ -171,12 +177,25 @@ function pickSpecies() {
   const list = G.cfg.species, alive = G.bugs.filter(b => !b.dead && list.includes(b.si));
   return alive.length && Math.random() < 0.35 ? alive[(Math.random() * alive.length) | 0].si : list[(Math.random() * list.length) | 0];
 }
-function fillQueue() { while (G.queue.length < 3) G.queue.push(new Bug(0, 0, pickSpecies())); }
+function makePiece() {
+  const lead = new Bug(0, 0, pickSpecies()), r = Math.random();
+  const size = r < G.cfg.triples ? 3 : r < G.cfg.triples + G.cfg.pairs ? 2 : 1;
+  if (size > 1) {
+    lead.link = [];
+    for (let i = 1; i < size; i++) lead.link.push(new Bug(0, 0, Math.random() < 0.45 ? lead.si : pickSpecies()));
+  }
+  return lead;
+}
+function fillQueue() { while (G.queue.length < 3) G.queue.push(makePiece()); }
+function pieceSize(b) { return 1 + (b.link ? b.link.length : 0); }
 function newDangler() {
   fillQueue();
   const bug = G.queue.shift(); fillQueue();
   bug.angle = Math.PI / 2;
-  G.dangler = { bug, t: 0, baseX: W() * (0.25 + Math.random() * 0.5), x: W() / 2, phase: Math.random() * TAU };
+  const extras = (bug.link || []).slice(0, Math.max(0, G.supply - 1)); bug.link = null;
+  for (const e of extras) e.angle = Math.PI / 2;
+  if (extras.length && !G.demo) hint('pair', extras.length > 1 ? 'Triple drop!' : 'Double drop!', 'Matching colors fuse into one big bug');
+  G.dangler = { bug, extras, t: 0, baseX: W() * (0.25 + Math.random() * 0.5), x: W() / 2, phase: Math.random() * TAU };
   const sp = SPECIES[bug.si];
   if (!G.demo && !G.vs && !save.hints['sp_' + sp.id]) {
     save.hints['sp_' + sp.id] = 1; persist();
@@ -191,13 +210,22 @@ function dropBug(x) {
   b.x = clamp(x, b.r + 2, W() - b.r - 2); b.y = danglerY();
   b.vx = 0; b.vy = 90; b.state = 'air'; b.airT = 0; b.angle = Math.PI / 2;
   G.bugs.push(b);
-  G.supply--; G.dangler = null; G.danglerCD = G.cfg.dropCD || 0.45;
+  G.supply--;
+  (d.extras || []).forEach((e, i) => {
+    const side = i % 2 ? -1 : 1, off = (b.r + e.r) * 1.08 * (1 + (i >> 1));
+    e.x = clamp(b.x + side * off, e.r + 2, W() - e.r - 2); e.y = danglerY() - 4;
+    e.vx = side * 40; e.vy = 80; e.state = 'air'; e.airT = 0; e.angle = Math.PI / 2;
+    G.bugs.push(e); G.supply--;
+  });
+  if (d.extras && d.extras.length && d.extras.every(e => e.si === b.si)) G.fx.text(b.x, danglerY() + 26, d.extras.length > 1 ? 'TRIPLE!' : 'DOUBLE!', b.col, 15, 0.8);
+  G.dangler = null; G.danglerCD = G.cfg.dropCD || 0.45;
   sfx('drop');
 }
 
 function addScore(p) { G.score += p; G.levelScore += p; }
 
-function blastR(b) { return (b.r * 3.6 + 18) * b.sp.blast * (G.cfg.blastMul || 1); }
+function hybridK(b) { const n = b.mix ? b.mix.length : 0; return n >= 2 ? 1.3 : n ? 1.15 : 1; }
+function blastR(b) { return (b.r * 3.6 + 18) * b.sp.blast * (G.cfg.blastMul || 1) * hybridK(b); }
 // circles a bust covers; the bombardier sprays a long line out of its rear
 function blastShape(b) {
   const R = blastR(b), rp = b.rearPos();
@@ -249,7 +277,7 @@ function explode(x, y, R, depth, originSi, hit = {}) {
       } else if (!o.sp.shell) {
         const a = Math.atan2(o.y - y, o.x - x), f = (1 - d / (R + o.r)) * 550 + 220;
         if (o.held && G.drag) { G.drag = null; o.held = false; }
-        o.launch(Math.cos(a) * f, Math.sin(a) * f - 160);
+        o.launch(Math.cos(a) * f, Math.sin(a) * f - 160); o.emote('dizzy', 1.3);
       }
     }
   }
@@ -296,10 +324,11 @@ function bust(b, depth = 0, originSi = b.si) {
   let cleared = 0;
   for (const c of shape) cleared += explode(c.x, c.y, c.R, depth, originSi, hit);
   const bx = shape[0].x, by = shape[0].y;
-  const col = SPECIES[b.si].c;
+  const col = b.col;
   const cm = G.demo ? 1 : bumpCombo();
+  if (b.mix && b.mix.length) for (const si of b.mix) { G.fx.sparks(bx, by, SPECIES[si].c, 22, R * 2.6); G.fx.ring(bx, by, R * 0.8, SPECIES[si].c, 0.5); }
   const mult = (1 + depth * 0.5) * (depth > 0 && b.si === originSi ? 2 : 1) * cm;
-  const pts = Math.round((50 + b.mass * 4 + cleared * 2) * mult);
+  const pts = Math.round((50 + b.mass * 4 + cleared * 2) * mult * (b.mix && b.mix.length ? (b.mix.length > 1 ? 2 : 1.5) : 1));
   addScore(pts);
   if (b.mass >= 75) G.stats.giant++;
   chargePower(0.1 + depth * 0.05);
@@ -370,6 +399,8 @@ function podExplode(it, depth, originSi) {
 
 function merge(big, small) {
   big.mass = Math.min(big.sp.max, big.mass + small.mass * 0.9);
+  if (small.mix && small.mix.length) big.addMix(small.mix);
+  big.emote('happy', 1.1);
   small.dead = true;
   if (G.drag && G.drag.bug === small) G.drag = null;
   big.squash = 1; big.flash = 1;
@@ -390,10 +421,34 @@ function devour(pred, prey) {
   pred.squash = 1; pred.flash = 0.8;
   if (pred.ripe) pred.ripeT = Math.max(0, pred.ripeT - 2);
   G.fx.shards(prey.x, prey.y, SPECIES[prey.si].c, 10, 140);
-  G.fx.text(pred.x, pred.y - pred.r - 10, 'CHOMP!', '#ffffff', 15, 0.8);
+  if (pred.addMix([prey.si, ...(prey.mix || [])])) {
+    const sup = pred.mix.length > 1;
+    G.fx.text(pred.x, pred.y - pred.r - 26, sup ? 'SUPER HYBRID!' : 'HYBRID!', pred.mixCol, sup ? 17 : 15, 1.1);
+    G.fx.sparks(pred.x, pred.y, SPECIES[prey.si].c, 14, 140); G.fx.ring(pred.x, pred.y, pred.r * 2.6, pred.mixCol, 0.45);
+    if (!G.demo) hint('hybrid', 'Hybrid bug!', 'Bugs that eat other colors blend them, and bust bigger');
+  } else G.fx.text(pred.x, pred.y - pred.r - 10, 'CHOMP!', '#ffffff', 15, 0.8);
+  pred.emote('happy', 1.2);
   addScore(15); G.stats.devour++;
   sfx('chomp');
   hint('eat', 'Big bugs eat smaller ones!', 'Spiders hunt anything their size');
+}
+
+// faces react: prey near a hunter gets scared, the hunter gets that look, starving bugs sweat
+let moodClock = 0;
+function moodScan(dt) {
+  if ((moodClock -= dt) > 0) return;
+  moodClock = 0.25;
+  const B = G.bugs;
+  for (const b of B) {
+    if (b.dead || b.primed || b.state === 'air') continue;
+    if (b.webT > 0) { b.emote('angry', 0.4); continue; }
+    for (const o of B) {
+      if (o === b || o.dead || o.primed || o.si === b.si || !canEat(o, b)) continue;
+      const d = Math.hypot(o.x - b.x, o.y - b.y);
+      if (d < (o.r + b.r) * 2.4) { b.emote('scared', 0.6); o.emote('angry', 0.6); break; }
+    }
+    if (!b.ripe && (b.starve || 0) > 4) b.emote('hungry', 0.6);
+  }
 }
 
 // can a eat b (different species)?
@@ -496,7 +551,7 @@ function update(dt) {
     if (d) {
       d.phase += dt * 1.1;
       d.x = clamp(d.baseX + Math.sin(d.phase) * W() * 0.28, 20, W() - 20);
-      d.bug.t += dt;
+      d.bug.t += dt; for (const e of d.extras || []) e.t += dt;
       if (aliveCount() < G.cfg.maxAlive) d.t += dt;
       if (d.t >= G.cfg.dropTime) dropBug(d.x);
     }
@@ -504,11 +559,12 @@ function update(dt) {
 
   for (const b of G.bugs) if (!b.dead) b.update(dt, G);
   interact();
+  moodScan(dt);
 
   for (const b of G.bugs) {
     if (b.ripe && !b.dead && Math.random() < dt * 6) {
       const a = Math.random() * TAU;
-      G.fx.sparks(b.x + Math.cos(a) * b.r, b.y + Math.sin(a) * b.r, SPECIES[b.si].c, 1, 30);
+      G.fx.sparks(b.x + Math.cos(a) * b.r, b.y + Math.sin(a) * b.r, b.col, 1, 30);
     }
   }
 
@@ -532,7 +588,7 @@ function update(dt) {
         b.mass = Math.min(b.sp.max, b.mass + 18); b.squash = 1; b.flash = 1;
         G.fx.sparks(it.x, it.y, NECTAR_COLOR, 22, 140); G.fx.ring(b.x, b.y, b.r * 2.5, NECTAR_COLOR, 0.4);
         G.fx.text(b.x, b.y - b.r - 12, 'NECTAR!', NECTAR_COLOR, 16);
-        addScore(40); sfx('sip'); G.stats.nectarFed++;
+        addScore(40); sfx('sip'); G.stats.nectarFed++; b.emote('happy', 1.2);
         break;
       }
     }
@@ -815,9 +871,13 @@ function drawQueue() {
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('NEXT', x0 + 6, y0 + 14);
   for (let i = 0; i < n; i++) {
-    const b = G.queue[i];
-    b.x = x0 + 40 + i * 26; b.y = y0 + 15; b.angle = -Math.PI / 2; b.displayR = 7.5; b.displayFill = 0.5; b.t += 0.016;
+    const b = G.queue[i], link = b.link || [];
     ctx.globalAlpha = 1 - i * 0.25;
+    link.forEach((e, k) => {
+      e.x = x0 + 40 + i * 26 + 4 + k * 3; e.y = y0 + 9 - k * 4; e.angle = -Math.PI / 2; e.displayR = 5.5; e.displayFill = 0.5; e.t += 0.016;
+      e.draw(ctx, G);
+    });
+    b.x = x0 + 40 + i * 26 - (link.length ? 3 : 0); b.y = y0 + 15 + (link.length ? 2 : 0); b.angle = -Math.PI / 2; b.displayR = link.length ? 6.5 : 7.5; b.displayFill = 0.5; b.t += 0.016;
     b.draw(ctx, G);
     ctx.globalAlpha = 1;
   }
@@ -830,6 +890,12 @@ function drawDangler() {
   b.angle = Math.PI / 2 + Math.cos(d.phase) * 0.25;
   ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(d.x - Math.cos(d.phase) * 12, G.hudBottom - 8); ctx.lineTo(b.x, b.y - b.r * 1.1); ctx.stroke();
+  (d.extras || []).forEach((e, i) => {
+    const side = i % 2 ? -1 : 1, off = (b.r + e.r) * 1.08 * (1 + (i >> 1));
+    e.x = b.x + side * off; e.y = b.y + 3 + Math.sin(G.time * 3 + i) * 2; e.angle = b.angle;
+    ctx.beginPath(); ctx.moveTo(b.x, b.y - b.r * 1.1); ctx.lineTo(e.x, e.y - e.r * 0.9); ctx.stroke();
+  });
+  for (const e of d.extras || []) e.draw(ctx, G);
   b.draw(ctx, G);
   const frac = clamp(d.t / G.cfg.dropTime, 0, 1);
   const full = aliveCount() >= G.cfg.maxAlive;
@@ -881,6 +947,7 @@ function pickBug(x, y) {
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   Sfx.unlock();
+  if (G.vs && G.vs.cam && G.vs.cam.t > 0.25) endCutIn(); // tap skips the cut-in
   if (G.state !== 'play' || G.drag) return;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
   const p = toWorld(e);
@@ -1158,6 +1225,7 @@ function frame(now) {
   let dt = raw;
   if (G.hitStop > 0) { G.hitStop -= raw; dt = 0; }
   if (G.slowT > 0) { G.slowT -= raw; dt *= 0.35; }
+  if (G.vs && G.vs.cam) dt *= G.vs.cam.slow; // quick pause while your rocks land on the rival
   G.punch.v *= Math.pow(0.0005, raw); G.flash.a *= Math.pow(0.002, raw);
   if (G.state !== 'paused' && G.state !== 'menu' && dt > 0) update(dt);
   render();

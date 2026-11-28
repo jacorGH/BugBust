@@ -59,6 +59,103 @@ function buildBugSprites() {
   });
 }
 
+// ---------- color mixing: glows and tinted rears for hybrid bugs ----------
+const GLOW_MIX = new Map();
+function glowFor(col) {
+  let gv = GLOW_MIX.get(col);
+  if (gv) return gv;
+  gv = document.createElement('canvas'); gv.width = gv.height = 128;
+  const gc = gv.getContext('2d'), gg = gc.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gg.addColorStop(0, rgba(col, 0.9)); gg.addColorStop(0.3, rgba(col, 0.42)); gg.addColorStop(1, rgba(col, 0));
+  gc.fillStyle = gg; gc.fillRect(0, 0, 128, 128);
+  GLOW_MIX.set(col, gv); return gv;
+}
+const TINT = new WeakMap();
+// recolor an image toward col (keeps its shading), cached per image + color
+function tinted(img, col, amt = 0.72) {
+  let m = TINT.get(img); if (!m) { m = new Map(); TINT.set(img, m); }
+  let cv = m.get(col);
+  if (cv) return cv;
+  cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const x = cv.getContext('2d');
+  x.drawImage(img, 0, 0);
+  const hue = document.createElement('canvas'); hue.width = img.width; hue.height = img.height;
+  const h = hue.getContext('2d');
+  h.drawImage(img, 0, 0);
+  h.globalCompositeOperation = 'color'; h.fillStyle = col; h.fillRect(0, 0, hue.width, hue.height);
+  h.globalCompositeOperation = 'destination-in'; h.drawImage(img, 0, 0);
+  x.globalAlpha = amt; x.drawImage(hue, 0, 0);
+  m.set(col, cv); return cv;
+}
+function mixColors(list) {
+  // blend by hue (like paint: red + blue = purple, yellow + blue = green), keep it vivid
+  let hx = 0, hy = 0, L = 0, S = 0;
+  for (const c of list) {
+    const n = parseInt(c.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    let h = 0;
+    if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= Math.PI / 3;
+    hx += Math.cos(h); hy += Math.sin(h); L += l; S = Math.max(S, d ? d / (1 - Math.abs(2 * l - 1)) : 0);
+  }
+  const H = (Math.atan2(hy, hx) * 180 / Math.PI + 360) % 360, l = clamp(L / list.length, 0.52, 0.64), s = clamp(S, 0.75, 1);
+  const k = n => (n + H / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => Math.round((l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))) * 255).toString(16).padStart(2, '0');
+  return '#' + f(0) + f(8) + f(4);
+}
+
+// ---------- expressions ----------
+const MOOD_RANK = { dizzy: 6, scared: 5, excited: 4, angry: 3, happy: 2, hungry: 1 };
+function drawEmote(c, b) {
+  const m = b.mood, age = b.moodAge, life = b.moodT;
+  if (!m || life <= 0) return;
+  const R = b.displayR, x = b.x + Math.cos(b.angle) * R * 0.45, y = b.y - R * 1.45 - 6;
+  const pop = age < 0.18 ? 0.4 + age / 0.18 * 0.8 : age < 0.3 ? 1.2 - (age - 0.18) / 0.12 * 0.2 : 1;
+  const fade = Math.min(1, life * 4), s = Math.max(9, R * 0.55) * pop;
+  c.save(); c.globalAlpha = fade; c.translate(x, y);
+  const bubble = () => {
+    c.fillStyle = 'rgba(255,255,255,0.95)'; c.strokeStyle = 'rgba(30,16,40,0.85)'; c.lineWidth = 1.6;
+    c.beginPath(); c.ellipse(0, 0, s * 1.05, s * 0.9, 0, 0, TAU); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(-s * 0.25, s * 0.78); c.lineTo(-s * 0.55, s * 1.35); c.lineTo(s * 0.05, s * 0.84); c.fill();
+  };
+  if (m === 'happy') {
+    bubble();
+    const k = s * 0.5 * (1 + Math.sin(age * 12) * 0.08);
+    c.fillStyle = '#ff4a7a'; c.beginPath(); c.moveTo(0, k * 0.85);
+    c.bezierCurveTo(-k * 1.4, -k * 0.1, -k * 0.65, -k * 1.15, 0, -k * 0.35);
+    c.bezierCurveTo(k * 0.65, -k * 1.15, k * 1.4, -k * 0.1, 0, k * 0.85); c.fill();
+  } else if (m === 'scared') {
+    c.translate(Math.sin(age * 60) * 1.2, 0); bubble();
+    c.fillStyle = '#ff3b3b';
+    for (const dx of [-0.28, 0.28]) { roundRectPath(c, dx * s - s * 0.11, -s * 0.6, s * 0.22, s * 0.72, s * 0.1); c.fill(); c.beginPath(); c.arc(dx * s, s * 0.38, s * 0.13, 0, TAU); c.fill(); }
+  } else if (m === 'excited') {
+    const star = (sx, sy, r, rot) => { c.save(); c.translate(sx, sy); c.rotate(rot); c.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, rr = i % 2 ? r * 0.32 : r; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } c.closePath(); c.fill(); c.restore(); };
+    c.fillStyle = '#fff3a0'; c.shadowColor = b.col; c.shadowBlur = 10;
+    star(0, 0, s * 0.95, age * 2); star(-s * 1.1, s * 0.55, s * 0.5, -age * 3); star(s * 1.05, s * 0.4, s * 0.42, age * 4);
+  } else if (m === 'dizzy') {
+    c.translate(0, s * 0.5);
+    for (let i = 0; i < 3; i++) {
+      const a = age * 7 + i * TAU / 3, px = Math.cos(a) * R * 0.75, py = Math.sin(a) * R * 0.22;
+      c.fillStyle = Math.sin(a) > 0 ? '#ffe066' : 'rgba(255,224,102,0.55)';
+      c.save(); c.translate(px, py); c.rotate(a);
+      c.beginPath(); for (let k = 0; k < 10; k++) { const aa = k / 10 * TAU, rr = k % 2 ? s * 0.16 : s * 0.38; c.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); } c.closePath(); c.fill(); c.restore();
+    }
+  } else if (m === 'hungry') {
+    // a sweat drop beside the head
+    c.translate(s * 0.9, s * 0.4 + Math.sin(age * 4) * 2);
+    c.fillStyle = '#7ad0ff'; c.strokeStyle = 'rgba(20,40,70,0.8)'; c.lineWidth = 1.3;
+    c.beginPath(); c.moveTo(0, -s * 0.7); c.bezierCurveTo(s * 0.55, 0, s * 0.45, s * 0.5, 0, s * 0.5); c.bezierCurveTo(-s * 0.45, s * 0.5, -s * 0.55, 0, 0, -s * 0.7); c.fill(); c.stroke();
+  } else if (m === 'angry') {
+    c.strokeStyle = '#ff2d3d'; c.lineWidth = Math.max(2, s * 0.22); c.lineCap = 'round';
+    const p = 1 + Math.sin(age * 10) * 0.12;
+    for (let i = 0; i < 4; i++) {
+      c.save(); c.rotate(i * Math.PI / 2 + Math.PI / 4); c.translate(s * 0.45 * p, 0);
+      c.beginPath(); c.arc(s * 0.35, 0, s * 0.35, Math.PI * 0.6, Math.PI * 1.4); c.stroke(); c.restore();
+    }
+  }
+  c.restore();
+}
+
 // Optional painted sprites: list files in sprites/sprites.json, e.g. ["grub-front.png","grub-rear.png"].
 // Any part listed there replaces the drawn version for that bug (see README for the format).
 const CUSTOM = {};
@@ -354,6 +451,25 @@ class Bug {
     return { x: this.x - Math.cos(this.angle) * d, y: this.y - Math.sin(this.angle) * d, r: ar };
   }
 
+  get col() { return this.mixCol || this.sp.c; }
+  glow() { return this.mixCol ? glowFor(this.mixCol) : GLOW[this.si]; }
+  // eating a different-colored bug blends its colors in
+  addMix(list) {
+    const before = (this.mix || []).length;
+    this.mix = this.mix || [];
+    for (const si of list) if (si !== this.si && !this.mix.includes(si) && this.mix.length < 3) this.mix.push(si);
+    if (this.mix.length === before) return false;
+    this.mixCol = mixColors([this.sp.c, ...this.mix.map(i => SPECIES[i].c)]);
+    return true;
+  }
+  emote(m, dur = 1.3) {
+    if (this.dead) return;
+    if (this.mood && this.moodT > 0.15 && this.mood !== m && MOOD_RANK[this.mood] > MOOD_RANK[m]) return;
+    if (this.mood !== m || this.moodT <= 0) this.moodAge = 0;
+    this.mood = m; this.moodT = Math.max(this.mood === m ? this.moodT : 0, dur);
+    if (m === 'happy' || m === 'excited') this.squash = Math.max(this.squash || 0, 0.7);
+  }
+
   supported(T) {
     if (this.y >= T.H - this.r - 2) return true;
     const r = this.r + 3;
@@ -383,6 +499,7 @@ class Bug {
     this.blinkT = (this.blinkT === undefined ? 3 + Math.random() * 9 : this.blinkT) - dt;
     if (this.blinkT < -0.13) this.blinkT = 6 + Math.random() * 8; // a slow, occasional blink
     if (this.webT > 0) this.webT -= dt;
+    if (this.moodT > 0) { this.moodT -= dt; this.moodAge += dt; }
     this.flash = Math.max(0, this.flash - dt * 3);
     this.pounceCD -= dt;
     if (this.held || this.primed) return;
@@ -560,14 +677,16 @@ class Bug {
         a = 0.9; size = ar * 5.2 * pulse;
       } else { a = (f - 0.45) * 0.9; size = ar * 3.4; }
       c.globalCompositeOperation = 'lighter'; c.globalAlpha = a;
-      c.drawImage(GLOW[this.si], rear.x - size / 2, rear.y - size / 2, size, size);
+      c.drawImage(this.glow(), rear.x - size / 2, rear.y - size / 2, size, size);
       c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     }
     // side view: mirror vertically when heading left so the bug is never upside down
     const cs = Math.cos(this.angle);
     if (this.flip ? cs > 0.25 : cs < -0.25) this.flip = !this.flip;
     c.save();
-    c.translate(this.x, this.y); c.rotate(this.angle);
+    const mood = this.moodT > 0 ? this.mood : null;
+    c.translate(this.x + (mood === 'scared' ? Math.sin(this.t * 70) * 1.3 : 0), this.y);
+    c.rotate(this.angle + (mood === 'dizzy' ? Math.sin(this.t * 11) * 0.22 * Math.min(1, this.moodT) : 0));
     if (this.flip) c.scale(1, -1);
     const sq = this.squash;
     if (sq > 0) c.scale(1 + sq * 0.2, 1 - sq * 0.2);
@@ -605,18 +724,18 @@ class Bug {
       c.drawImage(this.frame(cu), -w * 0.5, -w * 0.68 - bob, w, w);
       c.globalCompositeOperation = 'lighter';
       c.globalAlpha = 0.25 + f * 0.6 + (this.ripe ? Math.sin(this.t * 8) * 0.2 : 0);
-      const gs = uf0 * (0.8 + f * 1.4); c.drawImage(GLOW[this.si], tx - gs / 2, ty - gs / 2 - bob, gs, gs);
+      const gs = uf0 * (0.8 + f * 1.4); c.drawImage(this.glow(), tx - gs / 2, ty - gs / 2 - bob, gs, gs);
       c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     } else if (cu && cu.rear && cu.rig) { /* rigged rear is drawn over the front below */
     } else if (cu && cu.rear) {
       const w = ar * 2.35;
-      c.drawImage(cu.rear[lvl], rearX - w / 2, -w / 2, w, w);
-      if (f > 0.5) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = (f - 0.5) * 0.5; c.drawImage(GLOW[this.si], rearX - ar, -ar, ar * 2, ar * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
-    } else c.drawImage(ABD[this.si][lvl], rearX - (ABD_S / 2) * sx, -(ABD_S / 2) * sx, ABD_S * sx, ABD_S * sx);
+      c.drawImage(this.mixCol ? tinted(cu.rear[lvl], this.mixCol) : cu.rear[lvl], rearX - w / 2, -w / 2, w, w);
+      if (f > 0.5) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = (f - 0.5) * 0.5; c.drawImage(this.glow(), rearX - ar, -ar, ar * 2, ar * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+    } else c.drawImage(this.mixCol ? tinted(ABD[this.si][lvl], this.mixCol) : ABD[this.si][lvl], rearX - (ABD_S / 2) * sx, -(ABD_S / 2) * sx, ABD_S * sx, ABD_S * sx);
     if (this.ripe && !whole && !(cu && cu.rig)) {
       c.globalCompositeOperation = 'lighter';
       c.globalAlpha = 0.35 + Math.sin(this.t * 8) * 0.15;
-      c.fillStyle = sp.c; c.beginPath(); c.ellipse(rearX, 0, ar * 0.7, arY * 0.65, 0, 0, TAU); c.fill();
+      c.fillStyle = this.col; c.beginPath(); c.ellipse(rearX, 0, ar * 0.7, arY * 0.65, 0, 0, TAU); c.fill();
       c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     }
     // wings over the rear (moth, firefly)
@@ -637,7 +756,8 @@ class Bug {
       const w = uf * 3.5, bob = moving ? Math.abs(Math.sin(ph)) * uf * 0.06 : 0, lean = moving ? Math.sin(ph) * 0.04 : 0;
       c.save(); c.translate(0, -bob); c.rotate(lean);
       const rigged = cu.rig && cu.rear, q = rigged ? rigRear(cu.rig, uf, f, cu.rearM, cu.rearA) : null;
-      const drawRear = () => { c.save(); c.translate(q.jx, q.jy); c.rotate(q.a); c.drawImage(cu.rear[lvl], -q.A[0] * q.dw, -q.A[1] * q.dw, q.dw, q.dw); c.restore(); };
+      const rimg = this.mixCol ? tinted(cu.rear[lvl], this.mixCol) : cu.rear[lvl];
+      const drawRear = () => { c.save(); c.translate(q.jx, q.jy); c.rotate(q.a); c.drawImage(rimg, -q.A[0] * q.dw, -q.A[1] * q.dw, q.dw, q.dw); c.restore(); };
       if (rigged && cu.rig.behind) drawRear();
       c.drawImage(this.frame(cu), -w * 0.35, -w * 0.6, w, w);
       if (rigged) {
@@ -645,7 +765,7 @@ class Bug {
         if (f > 0.5 || this.ripe) {
           c.globalCompositeOperation = 'lighter';
           c.globalAlpha = this.ripe ? 0.45 + Math.sin(this.t * 8) * 0.2 : (f - 0.5) * 0.5;
-          const gs = q.rw * 0.95; c.drawImage(GLOW[this.si], q.cx - gs / 2, q.cy - gs / 2, gs, gs);
+          const gs = q.rw * 0.95; c.drawImage(this.glow(), q.cx - gs / 2, q.cy - gs / 2, gs, gs);
           c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
         }
       }
@@ -667,6 +787,14 @@ class Bug {
       c.lineWidth = 2.5; c.lineCap = 'round';
       c.beginPath(); c.arc(rear.x, rear.y, ar * 1.25 + 5, -Math.PI / 2, -Math.PI / 2 + TAU * left); c.stroke();
     }
+    // hybrids wear a two-tone ring so they read at a glance
+    if (this.mix && this.mix.length && !this.dead) {
+      const rr = ar * 1.25 + 9, cols = [sp.c, ...this.mix.map(i => SPECIES[i].c)], seg = TAU / cols.length, rot = this.t * 1.5;
+      c.lineWidth = 2; c.globalAlpha = 0.85;
+      cols.forEach((cc, i) => { c.strokeStyle = cc; c.beginPath(); c.arc(rear.x, rear.y, rr, rot + i * seg, rot + (i + 1) * seg - 0.25); c.stroke(); });
+      c.globalAlpha = 1;
+    }
+    if (this.moodT > 0 && G.state !== 'menu') drawEmote(c, this);
   }
 
   // which painted animation frame to show

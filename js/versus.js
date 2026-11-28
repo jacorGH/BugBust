@@ -29,7 +29,7 @@ const CPU_LEVELS = [
 ];
 const VS_GOAL = 0.7, VS_TIME = 240, COOP_TIME = 240, WARN_T = 2.8;
 const MINI_COLS = 24;
-const VS_TUNE = { blast: 0.62, bite: 0.45, pods: 1, nectar: 1, goal: 0.7, dropCD: 3.2, maxAlive: 5 };
+const VS_TUNE = { pairs: 0.4, triples: 0.08, blast: 0.62, bite: 0.45, pods: 1, nectar: 1, goal: 0.7, dropCD: 3.7, maxAlive: 5 };
 
 // ---------- CPU rival: a light model of a garden, cleared by imaginary bugs ----------
 class CpuBoard {
@@ -84,7 +84,11 @@ class CpuBoard {
   // returns attack points to send this frame (already countered against its own incoming)
   update(dt, hooks) {
     for (const e of this.inc) e.t -= dt;
-    while (this.inc.length && this.inc[0].t <= 0) { const e = this.inc.shift(); for (let i = 0; i < e.n; i++) this.addRock(e.big); }
+    while (this.inc.length && this.inc[0].t <= 0) {
+      const e = this.inc.shift();
+      if (hooks.landed) hooks.landed(e.n, e.big, this.view());
+      for (let i = 0; i < e.n; i++) this.addRock(e.big);
+    }
     if (this.stun > 0) { this.stun -= dt; return; }
     const k = (this.slow > 0 ? 0.35 : 1) * this.L.speed; this.slow -= dt;
     // imaginary bugs: drop in, crawl to food, eat, swell
@@ -345,6 +349,7 @@ function vsConfig(area) {
   c.dropTime = 1.7; c.ripeTime = 9; c.maxAlive = VS_TUNE.maxAlive; c.dropCD = VS_TUNE.dropCD;
   c.rocks = Math.round(c.rocks * 0.6);
   c.blastMul = VS_TUNE.blast; c.biteMul = VS_TUNE.bite;
+  c.pairs = VS_TUNE.pairs; c.triples = VS_TUNE.triples;
   c.pods = VS_TUNE.pods; c.nectar = VS_TUNE.nectar;
   return c;
 }
@@ -367,7 +372,7 @@ function cpuReceive(m) {
 // attack points from my busts
 function vsAddAtk(a) { const v = G.vs; if (!v || v.over || v.cd > 0) return; v.atk += a; v.atkIdle = 0; }
 function vsOnBust(b, depth, cm) {
-  vsAddAtk(1 + depth * 1.5 + (b.mass >= 60 ? 0.5 : 0) + Math.max(0, cm - 1) * 1.0);
+  vsAddAtk(1 + depth * 1.5 + (b.mass >= 60 ? 0.5 : 0) + Math.max(0, cm - 1) * 1.0 + (b.mix ? b.mix.length : 0));
   if (depth >= 1 && G.vs.link) vsSend({ t: 'chain', n: depth + 1 });
 }
 function incWeight(list) { return list.reduce((s, e) => s + e.n * (e.big ? 5 : 1), 0); }
@@ -403,7 +408,7 @@ function vsReceive(m) {
   switch (m.t) {
     case 'atk':
       if (v.over) return;
-      v.incoming.push({ n: m.n, big: 0, t: WARN_T });
+      v.incoming.push({ n: m.n, big: 0, t: WARN_T, boss: !!m.boss });
       sfx('arm');
       if (m.boss) G.fx.text(W() / 2, G.hudBottom + 30, 'The Weed King hurls rocks!', '#ff9a7a', 16, 1.2, 'boss');
       break;
@@ -420,6 +425,7 @@ function vsReceive(m) {
       v.rival.dirty = true;
       break;
     case 'chain': v.rival.flash = 1; v.rival.chain = m.n; break;
+    case 'landed': showCutIn(m.n, !!m.big, v.rival.view); break;
     case 'win': if (!v.over) vsFinish(false, `${v.rival.name} cleared ${Math.round(v.goal * 100)}% first`); break;
     case 'end': if (!v.over) vsFinish(m.win, m.why); break;
     case 'dmg': if (v.role === 'host') bossDamage(m.n, false); break;
@@ -507,12 +513,15 @@ function vsAbility() {
 // ---------- rocks falling into my garden ----------
 function spawnRocks(e) {
   const v = G.vs;
+  let hit = 0;
   for (let i = 0; i < e.n; i++) {
     if (v.shield > 0) { v.shield--; G.fx.text(W() * (0.2 + Math.random() * 0.6), G.hudBottom + 40, 'caught!', '#d05cff', 13, 0.8); continue; }
+    hit++;
     const s = e.big ? 46 : 16 + Math.random() * 8;
     v.rocks.push({ x: s + Math.random() * (W() - s * 2), y: danglerY() - 30 - i * 26, vy: 60 + Math.random() * 80, s, delay: i * 0.07, rot: Math.random() * TAU, seed: (Math.random() * 1e9) | 0 });
     v.stats.taken += e.big ? 5 : 1;
   }
+  if (hit && v.link && v.mode === 'versus' && !e.boss) vsSend({ t: 'landed', n: hit, big: e.big ? 1 : 0 });
 }
 function rockLand(r) {
   const T = G.terrain;
@@ -549,6 +558,7 @@ function vsUpdate(dt) {
   }
   if (v.over) return;
   v.timeLeft -= dt;
+  v.camCD = Math.max(0, (v.camCD || 0) - dt);
   v.dark = Math.max(0, v.dark - dt);
   v.rival.flash = Math.max(0, v.rival.flash - dt * 1.5);
   // attack goes out once a chain settles
@@ -567,7 +577,8 @@ function vsUpdate(dt) {
     v.cpu.update(dt, {
       attack: n => vsReceive({ t: 'atk', n }),
       ability: id => vsReceive({ t: 'ab', id: id === 'beetle' ? 'boulder' : id === 'firefly' ? 'blackout' : 'web' }),
-      pop: (b, d) => { if (d >= 1) { v.rival.flash = 1; v.rival.chain = d + 1; } }
+      pop: (b, d) => { if (d >= 1) { v.rival.flash = 1; v.rival.chain = d + 1; } },
+      landed: (n, big, view) => showCutIn(n, big, view)
     });
     v.rival.p = v.cpu.progress(); v.rival.view = v.cpu.view(); v.rival.dirty = true;
   }
@@ -604,7 +615,7 @@ function vsUpdate(dt) {
 function vsFinish(win, why) {
   const v = G.vs; if (!v || v.over) return;
   v.over = true; v.win = win; v.why = why;
-  G.state = 'vsover'; G.dangler = null;
+  G.state = 'vsover'; G.dangler = null; endCutIn();
   if (G.drag && G.drag.bug) G.drag.bug.held = false;
   G.drag = null; if (G.power) G.power.armed = false;
   v.incoming = [];
@@ -645,6 +656,7 @@ function vsRematch() {
 function vsLeave() {
   if (VSL.link) { try { VSL.link.send({ t: 'bye' }); } catch (e) { } }
   setTimeout(closeLink, 150);
+  endCutIn();
   G.vs = null;
   $('rival').classList.remove('show');
   UI.obj.style.display = '';
@@ -681,6 +693,91 @@ function setupRivalPanel() {
   $('rvName').textContent = (v.mode === 'coop' ? '🤝 ' : '') + v.rival.name;
   $('rvPct').textContent = '0%';
 }
+function drawMini(cv, V, cssW, maxH, grid, rocks) {
+  const top = Math.max(0, (V.top || 0) - 2), rows = V.rows - top;
+  const chh = Math.min(maxH, Math.round(cssW * rows / V.cols)), d = 2;
+  if (cv.width !== cssW * d || cv.height !== chh * d) { cv.width = cssW * d; cv.height = chh * d; cv.style.width = cssW + 'px'; cv.style.height = chh + 'px'; }
+  const x = cv.getContext('2d'), sx = cv.width / V.cols, sy = cv.height / rows;
+  x.fillStyle = '#140e1c'; x.fillRect(0, 0, cv.width, cv.height);
+  const cols = [null, '#6e4a2c', '#a8763e', '#8f96a3'];
+  for (let rr = 0; rr < rows; rr++) for (let c = 0; c < V.cols; c++) {
+    const t = grid ? grid[(rr + top) * V.cols + c] : +V.s[(rr + top) * V.cols + c]; if (!t) continue;
+    x.fillStyle = cols[t] || cols[1]; x.fillRect(c * sx, rr * sy, Math.ceil(sx), Math.ceil(sy));
+  }
+  const k = cv.width;
+  for (const b of V.b || []) {
+    const bx = b[0] * k, by = b[1] * k - top * (k / V.cols), br = Math.max(2.5, b[2] * k * 1.1);
+    const col = (SPECIES[b[3]] || SPECIES[0]).c;
+    if (b[4]) { x.shadowColor = col; x.shadowBlur = 8; }
+    x.fillStyle = col; x.beginPath(); x.arc(bx, by, br, 0, TAU); x.fill(); x.shadowBlur = 0;
+  }
+  if (rocks) for (const r of rocks) {
+    if (r.delay > 0 || r.landed) continue;
+    const rx = (r.c + 0.5) * sx, ry = (r.y - top + 0.5) * sy, rs = (r.big ? 2.6 : 1.15) * sx;
+    const g = x.createRadialGradient(rx - rs * 0.3, ry - rs * 0.3, 1, rx, ry, rs);
+    g.addColorStop(0, '#e2e6ee'); g.addColorStop(1, '#5d636e');
+    x.fillStyle = g; x.beginPath(); x.ellipse(rx, ry, rs, rs * 0.82, 0, 0, TAU); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(rx, ry - rs * 1.2); x.lineTo(rx, ry - rs * 3); x.stroke();
+  }
+  return { sx, sy, top };
+}
+
+// ---------- "your rocks landed" cut-in: a quick pause on the rival's garden ----------
+function showCutIn(n, big, view) {
+  const v = G.vs; if (!v || v.over || !view) return;
+  v.rival.flash = 1;
+  if (!(n >= 3 || big) || v.cam || (v.camCD || 0) > 0 || fxScale() < 1) return;
+  const g = Uint8Array.from(view.s, ch => +ch), cols = view.cols, top = view.top || 0;
+  const surface = c => { for (let r = top; r < view.rows; r++) if (g[r * cols + c]) return r; return view.rows - 1; };
+  const rocks = [], count = big ? 1 : Math.min(n, 10);
+  for (let i = 0; i < count; i++) {
+    const c = 1 + ((Math.random() * (cols - 2)) | 0);
+    rocks.push({ c, y: top - 5 - Math.random() * 2, vy: 0, to: Math.max(top, surface(c) - 1), big, delay: i * 0.07 });
+  }
+  v.cam = { t: 0, dur: big ? 1.9 : 1.6, view, grid: g, rocks, puffs: [], shake: 0, last: performance.now(), slow: v.cpu ? 0.1 : 0.5 };
+  v.camCD = 4;
+  $('camTitle').innerHTML = big ? `🪨 BOULDER hits <b>${v.rival.name}</b>!` : `+${n} rocks hit <b>${v.rival.name}</b>!`;
+  $('sendCam').classList.add('show');
+  sfx('whistle');
+}
+function drawCutIn() {
+  const v = G.vs, cam = v && v.cam; if (!cam) return;
+  const now = performance.now(), dt = Math.min(0.05, (now - cam.last) / 1000); cam.last = now;
+  cam.t += dt;
+  const V = cam.view, cols = V.cols;
+  for (const r of cam.rocks) {
+    if (r.landed) continue;
+    if (r.delay > 0) { r.delay -= dt; continue; }
+    r.vy += 160 * dt; r.y += r.vy * dt;
+    if (r.y >= r.to) {
+      r.landed = true;
+      const rad = r.big ? 2.7 : 1.2;
+      for (let rr = Math.floor(r.to - rad); rr <= r.to + rad; rr++) for (let c = Math.floor(r.c - rad); c <= r.c + rad; c++) {
+        if (rr < 0 || c < 0 || c >= cols || rr >= V.rows) continue;
+        if ((c - r.c) ** 2 + (rr - r.to) ** 2 <= rad * rad) cam.grid[rr * cols + c] = 3;
+      }
+      cam.shake = r.big ? 9 : Math.max(cam.shake, 4);
+      cam.puffs.push({ c: r.c, r: r.to, t: 0, big: r.big });
+      sfx(r.big ? 'boom' : 'chomp');
+    }
+  }
+  const cv = $('camCv'), m = drawMini(cv, V, 190, 270, cam.grid, cam.rocks), x = cv.getContext('2d');
+  for (const p of cam.puffs) {
+    p.t += dt; if (p.t > 0.5) continue;
+    const px = (p.c + 0.5) * m.sx, py = (p.r - m.top + 0.5) * m.sy, rad = (p.big ? 5 : 2.4) * m.sx * (0.5 + p.t * 2);
+    x.strokeStyle = `rgba(255,230,180,${(1 - p.t * 2).toFixed(2)})`; x.lineWidth = 3;
+    x.beginPath(); x.arc(px, py, rad, 0, TAU); x.stroke();
+  }
+  cam.shake *= 0.85;
+  $('sendCam').style.setProperty('--sx', ((Math.random() - 0.5) * cam.shake).toFixed(1) + 'px');
+  $('sendCam').style.setProperty('--sy', ((Math.random() - 0.5) * cam.shake).toFixed(1) + 'px');
+  if (cam.t >= cam.dur) endCutIn();
+}
+function endCutIn() {
+  const v = G.vs; if (v) v.cam = null;
+  $('sendCam').classList.remove('show');
+}
+
 function drawRivalPanel() {
   const v = G.vs, r = v.rival, cv = $('rvCanvas');
   if (!$('rival').classList.contains('show')) return;
@@ -689,23 +786,7 @@ function drawRivalPanel() {
   $('rival').classList.toggle('flash', r.flash > 0.5);
   if (!r.dirty || !r.view) return;
   r.dirty = false;
-  const V = r.view, top = Math.max(0, (V.top || 0) - 2), rows = V.rows - top;
-  const cw = 64, chh = Math.min(110, Math.round(cw * rows / V.cols)), d = 2;
-  if (cv.width !== cw * d || cv.height !== chh * d) { cv.width = cw * d; cv.height = chh * d; cv.style.height = chh + 'px'; }
-  const x = cv.getContext('2d'), sx = cv.width / V.cols, sy = cv.height / rows;
-  x.fillStyle = '#140e1c'; x.fillRect(0, 0, cv.width, cv.height);
-  const cols = [null, '#6e4a2c', '#a8763e', '#8f96a3'];
-  for (let rr = 0; rr < rows; rr++) for (let c = 0; c < V.cols; c++) {
-    const t = +V.s[(rr + top) * V.cols + c]; if (!t) continue;
-    x.fillStyle = cols[t] || cols[1]; x.fillRect(c * sx, rr * sy, Math.ceil(sx), Math.ceil(sy));
-  }
-  const k = cv.width; // bug coords are normalized to garden width
-  for (const b of V.b || []) {
-    const bx = b[0] * k, by = b[1] * k - top * (k / V.cols), br = Math.max(2.5, b[2] * k * 1.1);
-    const col = (SPECIES[b[3]] || SPECIES[0]).c;
-    if (b[4]) { x.shadowColor = col; x.shadowBlur = 8; }
-    x.fillStyle = col; x.beginPath(); x.arc(bx, by, br, 0, TAU); x.fill(); x.shadowBlur = 0;
-  }
+  drawMini(cv, r.view, 64, 110);
 }
 
 // ---------- drawing in the garden ----------
@@ -742,6 +823,7 @@ function vsDrawWorld(c) {
 }
 function vsDrawScreen(c) {
   const v = G.vs; if (!v) return;
+  drawCutIn();
   if (v.cd > 0 && G.state === 'play') {
     const n = Math.ceil(v.cd - 0.6), f = (v.cd - 0.6) % 1;
     if (n >= 1) {
